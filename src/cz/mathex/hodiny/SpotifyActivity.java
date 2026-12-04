@@ -26,7 +26,7 @@ import java.util.concurrent.Executors;
 
 /** Spuštění Spotify přímo z hodin: playlisty, alba a interpreti z knihovny (přes API přijímače Connect). */
 public class SpotifyActivity extends BaseActivity {
-    private static final String[] TABS = {"Playlisty", "Alba", "Interpreti"};
+    private static final String[] TABS = {"Playlists", "Albums", "Artists"};
     private static final String[] PATHS = {"/library/playlists", "/library/albums", "/library/artists"};
     private static final LruCache<String, Bitmap> covers = new LruCache<String, Bitmap>(80);
     private static final ExecutorService pool = Executors.newFixedThreadPool(3);
@@ -78,7 +78,7 @@ public class SpotifyActivity extends BaseActivity {
     }
 
     private void updateShuffle() {
-        shuffleBtn.setText(shuffle ? "🔀  Náhodně" : "→  Popořadě");
+        shuffleBtn.setText(shuffle ? "🔀  Shuffle" : "→  In order");
         shuffleBtn.setTextColor(shuffle ? Ui.ON_AMBER : Ui.INK);
         shuffleBtn.setBackground(Ui.tile(this, shuffle ? Ui.AMBER : Ui.TILE, .035f));
     }
@@ -117,10 +117,10 @@ public class SpotifyActivity extends BaseActivity {
 
     private void load() {
         if (SpotifyService.instance == null) {
-            message("Spotify Connect není zapnutý.\nNastavení → Spotify → „Hodiny jako Spotify reproduktor“.");
+            message("Spotify Connect is off.\nSettings → Spotify → \"Clock as a Spotify speaker\".");
             return;
         }
-        message("Načítám…");
+        message("Loading…");
         final int myTab = tab;
         new Thread(new Runnable() {
             public void run() {
@@ -142,10 +142,10 @@ public class SpotifyActivity extends BaseActivity {
                     public void run() {
                         if (myTab != tab || isFinishing()) return;
                         if (fc == 204) {
-                            message("Hodiny ještě nejsou přihlášené.\nJednou je vyber v aplikaci Spotify v mobilu (ikona zařízení → "
-                                    + Prefs.get(SpotifyActivity.this).getString("spotify_name", "Hodiny") + ") – pak už to půjde odsud.");
+                            message("The clock isn't signed in yet.\nPick it once in the Spotify app on your phone (devices icon → "
+                                    + Prefs.get(SpotifyActivity.this).getString("spotify_name", "Hodiny") + ") – then it works from here.");
                         } else if (fr == null) {
-                            message("Knihovnu se nepodařilo načíst (" + (fc == 0 ? "přijímač neodpovídá" : "chyba " + fc) + ").");
+                            message("Couldn't load the library (" + (fc == 0 ? "receiver not responding" : "error " + fc) + ").");
                         } else {
                             show(fr);
                         }
@@ -161,7 +161,7 @@ public class SpotifyActivity extends BaseActivity {
             JSONArray items = new JSONObject(json).optJSONArray("items");
             java.util.ArrayList<String[]> list = new java.util.ArrayList<String[]>(); // uri, název, podtitul, obrázek
             if (tab == 0 && SpotifyService.user.length() > 0) {
-                list.add(new String[]{"spotify:user:" + SpotifyService.user + ":collection", "Oblíbené skladby", "♥", ""});
+                list.add(new String[]{"spotify:user:" + SpotifyService.user + ":collection", "Liked Songs", "♥", ""});
             }
             if (items != null) for (int i = 0; i < items.length(); i++) {
                 JSONObject o = items.getJSONObject(i);
@@ -170,13 +170,13 @@ public class SpotifyActivity extends BaseActivity {
                 else if (tab == 1) {
                     JSONArray a = o.optJSONArray("artist_names");
                     sub = a != null && a.length() > 0 ? a.optString(0) : "";
-                } else sub = "interpret";
+                } else sub = "artist";
                 String name = o.optString("name");
                 if (name.length() == 0) continue;
                 list.add(new String[]{o.optString("uri"), name, sub, o.isNull("image_url") ? "" : o.optString("image_url")});
             }
             if (list.isEmpty()) {
-                message("Nic tu není.");
+                message("Nothing here.");
                 return;
             }
             LinearLayout row = null;
@@ -194,7 +194,7 @@ public class SpotifyActivity extends BaseActivity {
                 row.addView(card(list.get(i), w), cl);
             }
         } catch (Exception e) {
-            message("Chyba při čtení knihovny.");
+            message("Error reading the library.");
         }
     }
 
@@ -222,7 +222,7 @@ public class SpotifyActivity extends BaseActivity {
         name.setEllipsize(TextUtils.TruncateAt.END);
         name.setPadding(0, px(.012f), 0, 0);
         col.addView(name);
-        TextView sub = Ui.text(this, it[2].equals("♥") ? "tvoje knihovna" : it[2], .028f, Ui.DIM);
+        TextView sub = Ui.text(this, it[2].equals("♥") ? "your library" : it[2], .028f, Ui.DIM);
         sub.setSingleLine(true);
         sub.setEllipsize(TextUtils.TruncateAt.END);
         col.addView(sub);

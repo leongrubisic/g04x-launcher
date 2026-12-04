@@ -28,7 +28,7 @@ final class Prefs {
 
     /** Název místa zobrazený u počasí. */
     static String weatherName(Context c) {
-        return get(c).getString("w_name", "Praha");
+        return get(c).getString("w_name", "Prague");
     }
 
     /** Dotaz pro wttr.in – výchozí jsou souřadnice Prahy (centrum). */
@@ -71,7 +71,7 @@ final class Prefs {
         final Context c = ctx.getApplicationContext();
         final String token = apiToken(c);
         if (token.length() == 0) {
-            if (force) toast(c, "Chybí API token tiskárny (nastavení)");
+            if (force) toast(c, "Printer API token missing (settings)");
             return false;
         }
         if (!force && !morningOnAlarm(c)) return false;
@@ -80,7 +80,7 @@ final class Prefs {
         final String url = printerBase(c) + "/api/print/morning";
         new Thread(new Runnable() {
             public void run() {
-                String result = "Server tiskárny nedostupný (" + printerBase(c) + ")";
+                String result = "Printer server unreachable (" + printerBase(c) + ")";
                 for (int attempt = 0; attempt < 5; attempt++) { // Wi-Fi se po ránu může chvíli probouzet
                     int code = -1;
                     try {
@@ -100,13 +100,13 @@ final class Prefs {
                     }
                     if (code >= 200 && code < 300) {
                         get(c).edit().putString("morning_printed", today).apply();
-                        result = "🖨  Ranní zpráva se tiskne";
+                        result = "🖨  Printing the morning report";
                         break;
                     }
-                    if (code == 401) { result = "Tiskárna: špatný API token"; break; }
-                    if (code == 404) { result = "Server nezná /api/print/morning – je adresa tiskárny správně?"; break; }
-                    if (code == 502) result = "Tiskárna: server nenačetl data pro ranní zprávu";
-                    else if (code > 0) result = "Tiskárna: chyba serveru " + code;
+                    if (code == 401) { result = "Printer: wrong API token"; break; }
+                    if (code == 404) { result = "Server doesn't know /api/print/morning – is the printer address right?"; break; }
+                    if (code == 502) result = "Printer: server couldn't load data for the morning report";
+                    else if (code > 0) result = "Printer: server error " + code;
                     try {
                         Thread.sleep(10000);
                     } catch (InterruptedException e) {
@@ -160,20 +160,20 @@ final class Prefs {
         LinearLayout box = Ui.box(a, true);
         box.setPadding(pad, pad / 2, pad, 0);
 
-        box.addView(label(a, "Místo pro počasí (obec nebo „šířka,délka“)"));
+        box.addView(label(a, "Weather location (town or \"lat,lon\")"));
         final EditText city = new EditText(a);
         city.setSingleLine(true);
         city.setText(weatherName(a));
         box.addView(city);
 
-        box.addView(label(a, "Adresa thermoprint-serveru"));
+        box.addView(label(a, "thermoprint server address"));
         final EditText url = new EditText(a);
         url.setSingleLine(true);
         url.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         url.setText(printerUrl(a));
         box.addView(url);
 
-        box.addView(label(a, "API token tiskárny (thermoprint → Nastavení → API)"));
+        box.addView(label(a, "Printer API token (thermoprint → Settings → API)"));
         final EditText token = new EditText(a);
         token.setSingleLine(true);
         token.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
@@ -181,7 +181,7 @@ final class Prefs {
         box.addView(token);
 
         TextView test = new TextView(a);
-        test.setText("🖨  Vyzkoušet ranní tisk (s tokenem výše)");
+        test.setText("🖨  Test morning print (with the token above)");
         test.setTextColor(Ui.ACCENT);
         test.setPadding(0, Ui.px(a, .03f), 0, Ui.px(a, .02f));
         test.setOnClickListener(new android.view.View.OnClickListener() {
@@ -189,12 +189,12 @@ final class Prefs {
                 get(a).edit().putString("api_token", token.getText().toString().trim())
                         .putString("printer", url.getText().toString().trim().length() > 0
                                 ? url.getText().toString().trim() : DEFAULT_PRINTER).apply();
-                if (printMorning(a, true)) android.widget.Toast.makeText(a, "Posílám…", android.widget.Toast.LENGTH_SHORT).show();
+                if (printMorning(a, true)) android.widget.Toast.makeText(a, "Sending…", android.widget.Toast.LENGTH_SHORT).show();
             }
         });
         box.addView(test);
 
-        box.addView(label(a, "IP žárovky Yeelight / Mi LED (prázdné = najít automaticky)"));
+        box.addView(label(a, "Yeelight / Mi LED bulb IP (empty = find automatically)"));
         final EditText bulb = new EditText(a);
         bulb.setSingleLine(true);
         bulb.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
@@ -202,7 +202,7 @@ final class Prefs {
         box.addView(bulb);
 
         final android.widget.CheckBox clap = new android.widget.CheckBox(a);
-        clap.setText("👏  Tlesknutí 2× = pauza / přehrát hudbu (mikrofon)");
+        clap.setText("👏  Clap 2× = pause / play music (microphone)");
         clap.setChecked(clapEnabled(a));
         box.addView(clap);
 
@@ -217,7 +217,7 @@ final class Prefs {
             public void run() {
                 if (sens.isAttachedToWindow()) seen[0] = true;
                 else if (seen[0]) return; // dialog zavřený
-                sens.setText(MainActivity.sensorDebug() + "\nsvětlo teď: " + MainActivity.luxNow + " lx\n" + App.status(a));
+                sens.setText(MainActivity.sensorDebug() + "\nlight now: " + MainActivity.luxNow + " lx\n" + App.status(a));
                 hh.postDelayed(this, 300);
             }
         });
@@ -226,15 +226,15 @@ final class Prefs {
         sv.addView(box);
 
         new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Nastavení hodin · " + Updater.currentVersion(a))
-                .setNeutralButton("⟳ Aktualizovat", new DialogInterface.OnClickListener() {
+                .setTitle("Clock settings · " + Updater.currentVersion(a))
+                .setNeutralButton("⟳ Update", new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int w) {
                         Updater.check(a);
                     }
                 })
                 .setView(sv)
-                .setNegativeButton("Zrušit", null)
-                .setPositiveButton("Uložit", new DialogInterface.OnClickListener() {
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int w) {
                         String u = url.getText().toString().trim();
                         if (u.length() == 0) u = DEFAULT_PRINTER;

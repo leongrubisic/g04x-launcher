@@ -45,7 +45,7 @@ final class Ui {
     static final int NIGHT = 0xFFC8503F;
     static final int BAD = 0xFFFF7A7A;
 
-    static final String[] PALETTES = {"Ember", "Les", "Oceán", "Neon", "Mono"};
+    static final String[] PALETTES = {"Ember", "Forest", "Ocean", "Neon", "Mono"};
     /** bg, standby, dlaždice, stisknutá, pilulka, linka, hlavní, hlavní tlumená, na hlavní, druhá, druhá pozadí */
     private static final int[][] PAL = {
             {0xFF0F1216, 0xFF07080A, 0xFF171B21, 0xFF232A33, 0xFF111419, 0xFF262C35,
@@ -312,7 +312,7 @@ final class Ui {
         back.setPadding(p / 2, p, p * 3 / 2, p);
         back.setBackground(press(a));
         back.addView(icon(a, R.drawable.ic_back, TEAL, .058f));
-        TextView t = text(a, "Zpět", .046f, TEAL);
+        TextView t = text(a, "Back", .046f, TEAL);
         t.setTypeface(medium());
         back.addView(t, left(a, .008f));
         back.setOnClickListener(new View.OnClickListener() {
@@ -348,14 +348,14 @@ final class Ui {
     static boolean launch(Context c, String pkg, String name) {
         Intent i = c.getPackageManager().getLaunchIntentForPackage(pkg);
         if (i == null) {
-            Toast.makeText(c, name + " není nainstalovaný", Toast.LENGTH_SHORT).show();
+            Toast.makeText(c, name + " is not installed", Toast.LENGTH_SHORT).show();
             return false;
         }
         try {
             c.startActivity(i);
             return true;
         } catch (ActivityNotFoundException e) {
-            Toast.makeText(c, name + " nejde spustit", Toast.LENGTH_SHORT).show();
+            Toast.makeText(c, name + " can't be started", Toast.LENGTH_SHORT).show();
             return false;
         }
     }

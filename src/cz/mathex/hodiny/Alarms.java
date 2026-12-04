@@ -18,7 +18,7 @@ import java.util.List;
  * Ukládají se jako JSON v SharedPreferences, naplánovaný je vždy jen ten nejbližší přes setAlarmClock.
  */
 final class Alarms {
-    static final String[] DAY_NAMES = {"Po", "Út", "St", "Čt", "Pá", "So", "Ne"};
+    static final String[] DAY_NAMES = {"Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"};
     static final int SNOOZE_MIN = 9;
     static final int SNOOZE_ID = -1;
     static final int SUNRISE_MIN = 10;
@@ -29,10 +29,10 @@ final class Alarms {
         boolean print; // po vypnutí vytisknout ranní zprávu
 
         String daysText() {
-            if (days == 0) return "jednou";
-            if (days == 0x7F) return "každý den";
-            if (days == 0x1F) return "Po – Pá";
-            if (days == 0x60) return "víkend";
+            if (days == 0) return "once";
+            if (days == 0x7F) return "every day";
+            if (days == 0x1F) return "Mon – Fri";
+            if (days == 0x60) return "weekend";
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < 7; i++) {
                 if ((days & (1 << i)) != 0) {

@@ -35,7 +35,7 @@ public class App extends Application {
                     e.printStackTrace(new PrintWriter(sw));
                     String trace = sw.toString();
                     if (trace.length() > 1500) trace = trace.substring(0, 1500);
-                    String when = new SimpleDateFormat("d. M. HH:mm", Locale.US).format(new Date());
+                    String when = new SimpleDateFormat("d/M HH:mm", Locale.US).format(new Date());
                     Prefs.get(App.this).edit()
                             .putString("last_crash", when + " – " + trace)
                             .putInt("crash_count", Prefs.get(App.this).getInt("crash_count", 0) + 1)
@@ -68,9 +68,9 @@ public class App extends Application {
     static String status(Context c) {
         int n = Prefs.get(c).getInt("crash_count", 0);
         String last = Prefs.get(c).getString("last_crash", null);
-        String check = Prefs.get(c).getString("last_check", "zatím ne");
-        if (n == 0) return "watchdog: bez pádů · poslední kontrola budíku " + check;
+        String check = Prefs.get(c).getString("last_check", "not yet");
+        if (n == 0) return "watchdog: no crashes · last alarm check " + check;
         String first = last != null ? last.split("\n")[0] : "";
-        return "watchdog: pádů " + n + " · poslední " + first + "\nposlední kontrola budíku " + check;
+        return "watchdog: crashes " + n + " · last " + first + "\nlast alarm check " + check;
     }
 }

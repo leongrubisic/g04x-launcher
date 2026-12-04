@@ -28,15 +28,15 @@ public class StandbyFace extends View {
     static final int CLASSIC = 0, ANALOG = 1, FLIP = 2, WORDS = 3, SUN = 4, DOTS = 5,
             EYES = 6, LAVA = 7, WATER = 8, ORBIT = 9, BAUHAUS = 10,
             MONDRIAN = 11, MEMPHIS = 12, SWISS = 13, POP = 14, KONSTRUKT = 15;
-    static final String[] NAMES = {"Klasický", "Ručičky", "Překlápěcí", "Slovy", "Slunce", "Tečky",
-            "Očička", "Láva", "Hladina", "Planety", "Bauhaus",
-            "Mondrian", "Memphis", "Švýcarský", "Pop art", "Konstrukt"};
+    static final String[] NAMES = {"Classic", "Hands", "Flip", "Words", "Sun", "Dots",
+            "Eyes", "Lava", "Water", "Planets", "Bauhaus",
+            "Mondrian", "Memphis", "Swiss", "Pop art", "Konstrukt"};
     private static final int CORAL = 0xFFE8735E, VIOLET = 0xFF9A88F2;
     private static final int RED = 0xFFE5442E, BLUE = 0xFF2F62B5, YELLOW = 0xFFF2C230,
             PINK = 0xFFF29BB8, MINT = 0xFF7FD6C2, LILAC = 0xFFB49BF2;
     static final int COUNT = NAMES.length;
 
-    private static final Locale CS = new Locale("cs", "CZ");
+    private static final Locale CS = Locale.ENGLISH;
     private static final double LAT = 50.08, LON = 14.42;
 
     private int style;
@@ -242,7 +242,7 @@ public class StandbyFace extends View {
     }
 
     private static String dateLine(Calendar c) {
-        return new SimpleDateFormat("EEEE d. MMMM", CS).format(c.getTime());
+        return new SimpleDateFormat("EEEE, MMMM d", CS).format(c.getTime());
     }
 
     private void text(Canvas c, String s, float x, float cy, float size, int color,
@@ -345,7 +345,7 @@ public class StandbyFace extends View {
         float x = cx + R + W * .07f;
         float colW = W - x - W * .04f;
         String day = new SimpleDateFormat("EEEE", CS).format(now.getTime());
-        String date = new SimpleDateFormat("d. MMMM", CS).format(now.getTime());
+        String date = new SimpleDateFormat("MMMM d", CS).format(now.getTime());
         text(c, day, x, H * .30f, fit(day, H * .1f, colW, Ui.medium(), 0), Ui.INK, Ui.medium(), Paint.Align.LEFT);
         text(c, date, x, H * .42f, fit(date, H * .06f, colW, Ui.regular(), 0), Ui.DIM, Ui.regular(), Paint.Align.LEFT);
         String t = time(now);
@@ -432,43 +432,38 @@ public class StandbyFace extends View {
     }
 
     // ------------------------------------------------------------------ 3 slovy
-    private static final String[] NOM = {"dvanáct", "jedna", "dvě", "tři", "čtyři", "pět", "šest", "sedm",
-            "osm", "devět", "deset", "jedenáct", "dvanáct"};
-    private static final String[] ACC = {"dvanáct", "jednu", "dvě", "tři", "čtyři", "pět", "šest", "sedm",
-            "osm", "devět", "deset", "jedenáct", "dvanáct"};
-    private static final String[] GEN = {"dvanácté", "jedné", "druhé", "třetí", "čtvrté", "páté", "šesté",
-            "sedmé", "osmé", "deváté", "desáté", "jedenácté", "dvanácté"};
+    private static final String[] NUM = {"twelve", "one", "two", "three", "four", "five", "six", "seven",
+            "eight", "nine", "ten", "eleven", "twelve"};
 
-    /** Např. „skoro čtvrt na jedenáct“, „půl desáté a kousek“; [0] = věta, [1] = slovo hodiny. */
+    /** E.g. "nearly quarter past ten", "just after half past nine"; [0] = phrase, [1] = hour word. */
     static String[] phrase(int hour24, int minute) {
-        int q = (minute + 7) / 15; // 0..4 – nejbližší čtvrthodina
+        int q = (minute + 7) / 15; // 0..4 - nearest quarter hour
         int d = minute - q * 15;
         int h12 = hour24 % 12 == 0 ? 12 : hour24 % 12;
         int next = h12 % 12 + 1;
         String core, word;
         switch (q) {
-            case 1: word = ACC[next]; core = "čtvrt na " + word; break;
-            case 2: word = GEN[next]; core = "půl " + word; break;
-            case 3: word = ACC[next]; core = "tři čtvrtě na " + word; break;
+            case 1: word = NUM[h12]; core = "quarter past " + word; break;
+            case 2: word = NUM[h12]; core = "half past " + word; break;
+            case 3: word = NUM[next]; core = "quarter to " + word; break;
             default: {
-                int n = q == 4 ? next : h12;
-                word = NOM[n];
-                core = word + (n == 1 ? " hodina" : n <= 4 ? " hodiny" : " hodin");
+                word = NUM[q == 4 ? next : h12];
+                core = word + " o'clock";
             }
         }
-        if (d < 0) core = "skoro " + core;
-        else if (d > 0) core = core + " a kousek";
+        if (d < 0) core = "nearly " + core;
+        else if (d > 0) core = "just after " + core;
         return new String[]{core, word};
     }
 
     private static String daypart(int h) {
-        if (h < 5) return "v noci";
-        if (h < 9) return "ráno";
-        if (h < 12) return "dopoledne";
-        if (h < 13) return "v poledne";
-        if (h < 18) return "odpoledne";
-        if (h < 22) return "večer";
-        return "v noci";
+        if (h < 5) return "at night";
+        if (h < 9) return "early morning";
+        if (h < 12) return "morning";
+        if (h < 13) return "noon";
+        if (h < 18) return "afternoon";
+        if (h < 22) return "evening";
+        return "at night";
     }
 
     @SuppressWarnings("deprecation")
@@ -478,7 +473,7 @@ public class StandbyFace extends View {
         String key = hh + ":" + mm + "/" + getWidth() + "x" + getHeight();
         if (!key.equals(wordsKey) || wordsLayout == null) {
             String[] ph = phrase(hh, mm);
-            String s = "Je " + ph[0] + ".";
+            String s = "It's " + ph[0] + ".";
             SpannableString sp = new SpannableString(s);
             int i = s.lastIndexOf(ph[1]);
             if (i >= 0) sp.setSpan(new ForegroundColorSpan(Ui.AMBER), i, i + ph[1].length(),
@@ -590,7 +585,7 @@ public class StandbyFace extends View {
 
         String tm = time(now);
         text(c, tm, cx, H * .77f, fit(tm, H * .27f, W * .6f, Ui.display(), 0), Ui.INK, Ui.display(), Paint.Align.CENTER);
-        text(c, (day ? "západ " + hm(st[1]) : "východ " + hm(st[0] < t ? sunTimes(tomorrow(now))[0] : st[0])),
+        text(c, (day ? "sunset " + hm(st[1]) : "sunrise " + hm(st[0] < t ? sunTimes(tomorrow(now))[0] : st[0])),
                 W * .06f, H * .94f, H * .042f, day ? Ui.AMBER_SOFT : Ui.DIM, Ui.regular(), Paint.Align.LEFT);
         alarm(c, W * .94f, H * .94f, H * .042f, Paint.Align.RIGHT);
         text(c, dateLine(now), W * .06f, H * .08f, H * .042f, Ui.DIM, Ui.regular(), Paint.Align.LEFT);
@@ -875,7 +870,7 @@ public class StandbyFace extends View {
         String tm = time(now);
         text(c, tm, x, H * .42f, fit(tm, H * .2f, colW, Ui.display(), 0), Ui.INK, Ui.display(), Paint.Align.LEFT);
         String day = new SimpleDateFormat("EEEE", CS).format(now.getTime());
-        String date = new SimpleDateFormat("d. MMMM", CS).format(now.getTime());
+        String date = new SimpleDateFormat("MMMM d", CS).format(now.getTime());
         text(c, day, x, H * .58f, fit(day, H * .055f, colW, Ui.medium(), 0), Ui.SOFT, Ui.medium(), Paint.Align.LEFT);
         text(c, date, x, H * .66f, fit(date, H * .045f, colW, Ui.regular(), 0), Ui.DIM, Ui.regular(), Paint.Align.LEFT);
         alarm(c, x, H * .8f, Math.min(H * .042f, colW / 9f), Paint.Align.LEFT);
@@ -1031,7 +1026,7 @@ public class StandbyFace extends View {
         Paint.FontMetrics fm = p.getFontMetrics();
         c.drawText(tm, x1 / 2, (hTop + hBot) / 2 - (fm.ascent + fm.descent) / 2, p);
         p.setLetterSpacing(0);
-        String date = new SimpleDateFormat("EEE d. M.", CS).format(now.getTime());
+        String date = new SimpleDateFormat("EEE d/M", CS).format(now.getTime());
         text(c, date, L * 1.6f, (hBot + H) / 2, fit(date, H * .05f, b - L * 3, Ui.medium(), 0), Ui.SOFT,
                 Ui.medium(), Paint.Align.LEFT);
         alarm(c, x1 - L * 1.6f, (hBot + H) / 2, Math.min(H * .045f, (x1 - b) / 9f), Paint.Align.RIGHT);
@@ -1179,13 +1174,13 @@ public class StandbyFace extends View {
         fillRect(c, colX, H * .965f, colX + (rightX - colX) * ss / 59f, H * .975f, RED);
         // texty v pravém sloupci
         String day = new SimpleDateFormat("EEEE", CS).format(now.getTime()).toLowerCase(CS);
-        String date = new SimpleDateFormat("d.M.yyyy", CS).format(now.getTime());
+        String date = new SimpleDateFormat("d/M/yyyy", CS).format(now.getTime());
         float tw = rightX - colX;
         text(c, day, colX, H * .1f, fit(day, H * .07f, tw, Ui.medium(), 0), Ui.INK, Ui.medium(), Paint.Align.LEFT);
         text(c, date, colX, H * .19f, fit(date, H * .05f, tw, Ui.regular(), 0), Ui.DIM, Ui.regular(), Paint.Align.LEFT);
         fillRect(c, colX, H * .26f, rightX, H * .268f, RED);
         if (alarmTime != null) {
-            text(c, "budík", colX, H * .33f, H * .036f, Ui.DIM, Ui.regular(), Paint.Align.LEFT);
+            text(c, "alarm", colX, H * .33f, H * .036f, Ui.DIM, Ui.regular(), Paint.Align.LEFT);
             text(c, alarmTime, colX, H * .41f, H * .07f, Ui.INK, Ui.medium(), Paint.Align.LEFT);
             if (alarmLeft != null) {
                 String l = alarmLeft.replace("· ", "");
@@ -1254,7 +1249,7 @@ public class StandbyFace extends View {
         String day = new SimpleDateFormat("EEEE", CS).format(now.getTime()) + "!";
         bubble(c, day, W * .05f, H * .05f, H * .055f, false);
         if (alarmTime != null) {
-            String a = "budík " + alarmTime;
+            String a = "alarm " + alarmTime;
             p.setTypeface(Ui.medium());
             p.setTextSize(H * .045f);
             float w = p.measureText(a) + H * .08f;

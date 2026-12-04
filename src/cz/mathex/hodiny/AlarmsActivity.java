@@ -23,7 +23,7 @@ public class AlarmsActivity extends BaseActivity {
         super.onCreate(b);
         LinearLayout root = Ui.box(this, true);
         root.setBackgroundColor(Ui.BG);
-        root.addView(Ui.bar(this, "Budíky", "+  Nový", new View.OnClickListener() {
+        root.addView(Ui.bar(this, "Alarms", "+  New", new View.OnClickListener() {
             public void onClick(View v) {
                 edit(null);
             }
@@ -60,17 +60,17 @@ public class AlarmsActivity extends BaseActivity {
         t.setPadding(p, p * 2 / 3, p, p * 2 / 3);
         t.addView(Ui.icon(this, R.drawable.ic_alarm, Ui.TEAL, .05f));
         LinearLayout tx = Ui.box(this, true);
-        TextView n = Ui.text(this, "Zkušební budík za 1 minutu", .042f, Ui.INK);
+        TextView n = Ui.text(this, "Test alarm in 1 minute", .042f, Ui.INK);
         n.setTypeface(Ui.medium());
         tx.addView(n);
-        tx.addView(Ui.text(this, "ověří plánování, zvuk i obrazovku budíku", .032f, Ui.DIM), Ui.top(this, .008f));
+        tx.addView(Ui.text(this, "checks scheduling, sound and the alarm screen", .032f, Ui.DIM), Ui.top(this, .008f));
         LinearLayout.LayoutParams tl = Ui.lp(0, -2, 1f);
         tl.leftMargin = Ui.px(this, .03f);
         t.addView(tx, tl);
         t.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 long at = Alarms.test(AlarmsActivity.this, 60);
-                Toast.makeText(AlarmsActivity.this, "Zkušební budík zazvoní v " + fmt(at) + " – můžeš jít na plochu",
+                Toast.makeText(AlarmsActivity.this, "Test alarm rings at " + fmt(at) + " – you can go to the home screen",
                         Toast.LENGTH_LONG).show();
                 render();
             }
@@ -83,7 +83,7 @@ public class AlarmsActivity extends BaseActivity {
     private void renderAlarms() {
         List<Alarms.Alarm> alarms = Alarms.load(this);
         if (alarms.isEmpty()) {
-            TextView t = Ui.text(this, "Zatím žádný budík.\nPřidej ho tlačítkem „+ Nový“ vpravo nahoře.", .05f, Ui.DIM);
+            TextView t = Ui.text(this, "No alarms yet.\nAdd one with \"+ New\" in the top right.", .05f, Ui.DIM);
             t.setGravity(Gravity.CENTER);
             t.setPadding(0, Ui.px(this, .15f), 0, 0);
             list.addView(t, new LinearLayout.LayoutParams(-1, -2));
@@ -91,7 +91,7 @@ public class AlarmsActivity extends BaseActivity {
         }
         long sn = Alarms.snoozeAt(this);
         if (sn > System.currentTimeMillis()) {
-            TextView t = Ui.text(this, "😴  odloženo do " + fmt(sn) + "  · ťukni pro zrušení", .045f, Ui.AMBER);
+            TextView t = Ui.text(this, "😴  snoozed until " + fmt(sn) + "  · tap to cancel", .045f, Ui.AMBER);
             t.setPadding(0, Ui.px(this, .02f), 0, Ui.px(this, .02f));
             t.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
@@ -118,11 +118,11 @@ public class AlarmsActivity extends BaseActivity {
             TextView time = Ui.text(this, a.timeText(), .13f, a.on ? Ui.INK : Ui.DIM);
             time.setTypeface(Ui.light());
             txt.addView(time);
-            txt.addView(Ui.text(this, a.daysText() + (a.print ? "   ·   🖨 ranní tisk" : ""), .045f, Ui.DIM),
+            txt.addView(Ui.text(this, a.daysText() + (a.print ? "   ·   🖨 morning print" : ""), .045f, Ui.DIM),
                     Ui.top(this, .01f));
             row.addView(txt, Ui.lp(0, -2, 1f));
 
-            TextView sw = Ui.text(this, a.on ? "ZAP" : "VYP", .05f, a.on ? Ui.ON_AMBER : Ui.DIM);
+            TextView sw = Ui.text(this, a.on ? "ON" : "OFF", .05f, a.on ? Ui.ON_AMBER : Ui.DIM);
             sw.setTypeface(Ui.medium());
             sw.setGravity(Gravity.CENTER);
             sw.setBackground(Ui.round(a.on ? Ui.AMBER : Ui.TILE_PRESSED, Ui.px(this, .06f)));
@@ -158,9 +158,9 @@ public class AlarmsActivity extends BaseActivity {
         java.util.Calendar today = java.util.Calendar.getInstance();
         int diff = c.get(java.util.Calendar.DAY_OF_YEAR) - today.get(java.util.Calendar.DAY_OF_YEAR);
         if (c.get(java.util.Calendar.YEAR) != today.get(java.util.Calendar.YEAR)) diff = 1;
-        String day = diff == 0 ? "dnes" : diff == 1 ? "zítra"
-                : new java.text.SimpleDateFormat("EEEE", new java.util.Locale("cs", "CZ")).format(c.getTime());
-        return day + " v " + fmt(t);
+        String day = diff == 0 ? "today" : diff == 1 ? "tomorrow"
+                : new java.text.SimpleDateFormat("EEEE", java.util.Locale.ENGLISH).format(c.getTime());
+        return day + " at " + fmt(t);
     }
 
     private void toastNext(Alarms.Alarm a) {
@@ -168,7 +168,7 @@ public class AlarmsActivity extends BaseActivity {
         if (t < 0) return;
         long min = (t - System.currentTimeMillis()) / 60000 + 1;
         String s = min >= 60 ? (min / 60) + " h " + (min % 60) + " min" : min + " min";
-        Toast.makeText(this, "Budík zazvoní za " + s, Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "Alarm rings in " + s, Toast.LENGTH_SHORT).show();
     }
 
     /** Nový (a == null) nebo existující budík – vlastní obrazovka s kolečky. */

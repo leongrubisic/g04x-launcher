@@ -40,7 +40,7 @@ public class AppsActivity extends BaseActivity {
         super.onCreate(b);
         LinearLayout root = Ui.box(this, true);
         root.setBackgroundColor(Ui.BG);
-        root.addView(Ui.bar(this, "Aplikace", "⚙  Nastavení", new View.OnClickListener() {
+        root.addView(Ui.bar(this, "Apps", "⚙  Settings", new View.OnClickListener() {
             public void onClick(View v) {
                 startActivity(new Intent(AppsActivity.this, SettingsActivity.class));
             }
@@ -94,7 +94,7 @@ public class AppsActivity extends BaseActivity {
             a.icon = r.loadIcon(pm);
             apps.add(a);
         }
-        final Collator col = Collator.getInstance(new Locale("cs", "CZ"));
+        final Collator col = Collator.getInstance(Locale.ENGLISH);
         Collections.sort(apps, new Comparator<App>() {
             public int compare(App x, App y) {
                 return col.compare(x.label, y.label);

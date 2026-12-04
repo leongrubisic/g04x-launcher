@@ -22,7 +22,7 @@ import org.json.JSONArray;
  * Nastavení na celou obrazovku: vlevo sekce, vpravo jejich obsah. Ukládá se hned (bez tlačítka Uložit).
  */
 public class SettingsActivity extends BaseActivity {
-    private static final String[] SECTIONS = {"Vzhled", "Budík", "Spotify", "Počasí", "Tiskárna", "Světlo", "Mikrofon", "Systém"};
+    private static final String[] SECTIONS = {"Look", "Alarm", "Spotify", "Weather", "Printer", "Light", "Microphone", "System"};
     private static final int[] ICONS = {R.drawable.w_moon, R.drawable.ic_alarm, R.drawable.ic_music, R.drawable.w_partly, R.drawable.ic_printer, R.drawable.ic_bulb,
             R.drawable.ic_music, R.drawable.ic_settings};
 
@@ -43,7 +43,7 @@ public class SettingsActivity extends BaseActivity {
         Ui.loadFonts(this);
         LinearLayout root = Ui.box(this, true);
         root.setBackgroundColor(Ui.BG);
-        root.addView(Ui.bar(this, "Nastavení", "v" + Updater.currentVersion(this), null));
+        root.addView(Ui.bar(this, "Settings", "v" + Updater.currentVersion(this), null));
 
         LinearLayout panes = Ui.box(this, false);
         panes.setPadding(px(.0625f), px(.02f), px(.0625f), px(.04f));
@@ -162,7 +162,7 @@ public class SettingsActivity extends BaseActivity {
                 if (!v.equals(last[0])) {
                     last[0] = v;
                     saver.save(v);
-                    Toast.makeText(SettingsActivity.this, "Uloženo", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(SettingsActivity.this, "Saved", Toast.LENGTH_SHORT).show();
                 }
             }
         };
@@ -200,7 +200,7 @@ public class SettingsActivity extends BaseActivity {
         final Runnable paint = new Runnable() {
             public void run() {
                 boolean on = Prefs.get(SettingsActivity.this).getBoolean(key, false);
-                pill.setText(on ? "ZAP" : "VYP");
+                pill.setText(on ? "ON" : "OFF");
                 pill.setTextColor(on ? Ui.ON_AMBER : Ui.DIM);
                 pill.setBackground(Ui.round(on ? Ui.AMBER : Ui.TILE_PRESSED, px(.04f)));
             }
@@ -291,7 +291,7 @@ public class SettingsActivity extends BaseActivity {
 
     private void standby() {
         final android.content.SharedPreferences sp = Prefs.get(this);
-        heading("Barevná paleta");
+        heading("Colour palette");
         choices(Ui.PALETTES, sp.getInt("palette", 0), new Pick() {
             public void pick(int i) {
                 sp.edit().putInt("palette", i).apply();
@@ -300,8 +300,8 @@ public class SettingsActivity extends BaseActivity {
             }
         });
 
-        heading("Vzhled standby");
-        note("Klepnutím vybereš, podržením označíš ★ oblíbené – mezi nimi se pak střídá.");
+        heading("Standby look");
+        note("Tap to pick, long-press to mark ★ favourites – it rotates between them.");
         final int rot = StandbyFace.rotation(this);
         final int sel = sp.getInt("standby_style", StandbyFace.CLASSIC);
         final int favs = StandbyFace.favs(this);
@@ -334,7 +334,7 @@ public class SettingsActivity extends BaseActivity {
             StandbyFace face = new StandbyFace(this);
             face.setStyle(i);
             face.setPreview(true);
-            face.setAlarm("6:30", "· za 7 h");
+            face.setAlarm("6:30", "· in 7 h");
             frame.addView(face, new android.widget.FrameLayout.LayoutParams(-1, -1));
             tile.addView(frame, new LinearLayout.LayoutParams(tileW, prevH));
             TextView name = Ui.text(this, (fav ? "★ " : "") + StandbyFace.NAMES[i], .036f,
@@ -361,21 +361,21 @@ public class SettingsActivity extends BaseActivity {
             row.addView(tile, tl);
         }
 
-        heading("Střídání vzhledů");
-        choices(new String[]{"Ne", "Každý den", "Každou hodinu"}, rot, new Pick() {
+        heading("Rotate looks");
+        choices(new String[]{"No", "Every day", "Every hour"}, rot, new Pick() {
             public void pick(int i) {
                 sp.edit().putInt("standby_rotate", i).putBoolean("standby_random", false).apply();
                 render();
             }
         });
-        note(favs == 0 ? "Střídají se všechny vzhledy (žádný není ★)." : "Střídají se jen ★ oblíbené.");
+        note(favs == 0 ? "All looks rotate (none is ★)." : "Only ★ favourites rotate.");
 
-        heading("Barvy");
-        toggle("Barvy podle žárovky", "standby_ambient", false, null);
-        note("Pozadí standby se jemně zabarví podle žárovky a Láva, Bauhaus, Memphis a Pop art převezmou její barvu. Při hudbě má přednost barva obalu.");
-        toggle("Standby v barvě obalu alba", "art_color", true, null);
+        heading("Colours");
+        toggle("Colours follow the bulb", "standby_ambient", false, null);
+        note("The standby background takes a tint from the bulb, and Lava, Bauhaus, Memphis and Pop art use its colour. When music plays, the album colour wins.");
+        toggle("Standby in the album cover colour", "art_color", true, null);
 
-        heading("Pozadí plochy");
+        heading("Home background");
         choices(PatternView.NAMES, sp.getInt("home_pattern", 0), new Pick() {
             public void pick(int i) {
                 sp.edit().putInt("home_pattern", i).apply();
@@ -383,11 +383,11 @@ public class SettingsActivity extends BaseActivity {
             }
         });
 
-        heading("Zvuky rozhraní");
-        toggle("Jemné zvuky klepnutí", "ui_sounds", true, null);
-        toggle("Zvuky i v noci (22–7)", "ui_sounds_night", false, null);
+        heading("Interface sounds");
+        toggle("Soft tap sounds", "ui_sounds", true, null);
+        toggle("Sounds at night too (22–7)", "ui_sounds_night", false, null);
 
-        action("Ukázat standby teď", Ui.AMBER, new Runnable() {
+        action("Show standby now", Ui.AMBER, new Runnable() {
             public void run() {
                 startActivity(new Intent(SettingsActivity.this, MainActivity.class)
                         .putExtra("standby", true)
@@ -395,14 +395,14 @@ public class SettingsActivity extends BaseActivity {
                 finish();
             }
         });
-        note("Na standby: podržením otevřeš rychlé menu (vzhled, světlo, budík za 8 h, rádio).");
+        note("On standby: long-press opens the quick menu (look, light, alarm in 8 h, radio).");
     }
 
     // ------------------------------------------------------------------ budík
     private void alarm() {
         final android.content.SharedPreferences sp = Prefs.get(this);
-        heading("Po vypnutí budíku");
-        toggle("Pustit rádio", "alarm_radio", false, new Runnable() {
+        heading("After stopping the alarm");
+        toggle("Play radio", "alarm_radio", false, new Runnable() {
             public void run() {
                 render();
             }
@@ -414,8 +414,8 @@ public class SettingsActivity extends BaseActivity {
             fav = new JSONArray();
         }
         if (fav.length() == 0) {
-            note("Nejdřív si v Rádiu označ ★ oblíbené stanice – tady pak vybereš, která hraje po budíku.");
-            action("Otevřít rádio", Ui.TILE, new Runnable() {
+            note("First mark ★ favourite stations in Radio – then pick here which one plays after the alarm.");
+            action("Open radio", Ui.TILE, new Runnable() {
                 public void run() {
                     startActivity(new Intent(SettingsActivity.this, RadioActivity.class));
                 }
@@ -428,7 +428,7 @@ public class SettingsActivity extends BaseActivity {
                         .putString("alarm_radio_favicon", o.optString("favicon", "")).apply();
                 cur = o.optString("url");
             }
-            TextView l = Ui.text(this, "Stanice", .034f, Ui.DIM);
+            TextView l = Ui.text(this, "Station", .034f, Ui.DIM);
             l.setPadding(0, px(.03f), 0, 0);
             content.addView(l);
             String[] names = new String[fav.length()];
@@ -447,16 +447,16 @@ public class SettingsActivity extends BaseActivity {
                     render();
                 }
             });
-            note("Hraje hned po stisku Vypnout (a po ranním tisku). Odložení rádio nepouští.");
+            note("Plays right after you press Stop (and after the morning print). Snooze doesn't start the radio.");
         }
-        heading("Vyzkoušet");
-        action("Zkušební budík za 1 minutu", Ui.AMBER, new Runnable() {
+        heading("Test");
+        action("Test alarm in 1 minute", Ui.AMBER, new Runnable() {
             public void run() {
                 Alarms.test(SettingsActivity.this, 60);
-                Toast.makeText(SettingsActivity.this, "Budík zazvoní za minutu", Toast.LENGTH_LONG).show();
+                Toast.makeText(SettingsActivity.this, "Alarm rings in a minute", Toast.LENGTH_LONG).show();
             }
         });
-        action("Nastavit budíky", Ui.TILE, new Runnable() {
+        action("Set alarms", Ui.TILE, new Runnable() {
             public void run() {
                 startActivity(new Intent(SettingsActivity.this, AlarmsActivity.class));
             }
@@ -464,20 +464,20 @@ public class SettingsActivity extends BaseActivity {
     }
 
     private void weather() {
-        heading("Počasí");
-        field("Místo", Prefs.weatherName(this), "Praha", InputType.TYPE_CLASS_TEXT, new Saver() {
+        heading("Weather");
+        field("Location", Prefs.weatherName(this), "Prague", InputType.TYPE_CLASS_TEXT, new Saver() {
             public void save(String v) {
                 if (v.length() == 0) return;
                 Prefs.get(SettingsActivity.this).edit().putString("w_name", v).putString("w_query", v)
                         .putLong("weather_ts", 0).remove("weather_wttr").apply();
             }
         });
-        note("Obec, město nebo souřadnice „šířka,délka“ (např. 50.088,14.421). Data z wttr.in, obnova každých 15 min.");
+        note("Town, city or \"lat,lon\" coordinates (e.g. 43.297,17.017). Data from wttr.in, refreshed every 15 min.");
     }
 
     private void printer() {
-        heading("Tiskárna");
-        field("Adresa thermoprint-serveru", Prefs.printerUrl(this), Prefs.DEFAULT_PRINTER,
+        heading("Printer");
+        field("thermoprint server address", Prefs.printerUrl(this), Prefs.DEFAULT_PRINTER,
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI, new Saver() {
                     public void save(String v) {
                         if (v.length() == 0) v = Prefs.DEFAULT_PRINTER;
@@ -485,38 +485,38 @@ public class SettingsActivity extends BaseActivity {
                         Prefs.get(SettingsActivity.this).edit().putString("printer", v).apply();
                     }
                 });
-        field("API token", Prefs.apiToken(this), "z thermoprintu → Nastavení → API",
+        field("API token", Prefs.apiToken(this), "from thermoprint → Settings → API",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, new Saver() {
                     public void save(String v) {
                         Prefs.get(SettingsActivity.this).edit().putString("api_token", v).apply();
                     }
                 });
-        action("🖨  Vyzkoušet ranní tisk", Ui.TILE, new Runnable() {
+        action("🖨  Test morning print", Ui.TILE, new Runnable() {
             public void run() {
                 if (Prefs.printMorning(SettingsActivity.this, true)) {
-                    Toast.makeText(SettingsActivity.this, "Posílám…", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(SettingsActivity.this, "Sending…", Toast.LENGTH_SHORT).show();
                 }
             }
         });
-        note("Ranní tisk po vypnutí budíku se zapíná u každého budíku zvlášť.");
+        note("The morning print on stop is set per alarm.");
     }
 
     private void light() {
-        heading("Světlo");
-        final EditText ip = field("IP žárovky (Yeelight / Mi LED)", Yeelight.ip(this), "najde se automaticky",
+        heading("Light");
+        final EditText ip = field("Bulb IP (Yeelight / Mi LED)", Yeelight.ip(this), "found automatically",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI, new Saver() {
                     public void save(String v) {
                         Prefs.get(SettingsActivity.this).edit().putString("bulb_ip", v).apply();
                         Alarms.schedule(SettingsActivity.this);
                     }
                 });
-        action("Najít žárovku v síti", Ui.TILE, new Runnable() {
+        action("Find bulb on the network", Ui.TILE, new Runnable() {
             public void run() {
-                Toast.makeText(SettingsActivity.this, "Hledám…", Toast.LENGTH_SHORT).show();
+                Toast.makeText(SettingsActivity.this, "Searching…", Toast.LENGTH_SHORT).show();
                 Yeelight.discover(SettingsActivity.this, new Yeelight.Done() {
                     public void done(boolean ok, JSONArray r) {
-                        Toast.makeText(SettingsActivity.this, ok ? "Nalezena: " + Yeelight.ip(SettingsActivity.this)
-                                : "Nenalezena – je zapnuté LAN Control?", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(SettingsActivity.this, ok ? "Found: " + Yeelight.ip(SettingsActivity.this)
+                                : "Not found – is LAN Control on?", Toast.LENGTH_SHORT).show();
                         if (ok) {
                             ip.setText(Yeelight.ip(SettingsActivity.this));
                             Alarms.schedule(SettingsActivity.this);
@@ -530,9 +530,9 @@ public class SettingsActivity extends BaseActivity {
                 Alarms.schedule(SettingsActivity.this);
             }
         };
-        toggle("Svítání 10 min před budíkem", "bulb_sunrise", true, resched);
-        toggle("Po vypnutí budíku naplno", "bulb_full_on_dismiss", true, null);
-        action("Otevřít ovládání světla  ›", Ui.TILE, new Runnable() {
+        toggle("Sunrise 10 min before the alarm", "bulb_sunrise", true, resched);
+        toggle("Full brightness after the alarm", "bulb_full_on_dismiss", true, null);
+        action("Open light controls  ›", Ui.TILE, new Runnable() {
             public void run() {
                 startActivity(new Intent(SettingsActivity.this, LightActivity.class));
             }
@@ -540,8 +540,8 @@ public class SettingsActivity extends BaseActivity {
     }
 
     private void mic() {
-        heading("Mikrofon");
-        toggle("Tleskání: 2× světlo, 3× pauza / přehrát", "clap", false, new Runnable() {
+        heading("Microphone");
+        toggle("Claps: 2× light, 3× pause / play", "clap", false, new Runnable() {
             public void run() {
                 if (Prefs.clapEnabled(SettingsActivity.this) && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
                         != PackageManager.PERMISSION_GRANTED) {
@@ -549,11 +549,11 @@ public class SettingsActivity extends BaseActivity {
                 }
             }
         });
-        note("Zvuk se nikam neukládá ani neposílá – hodiny sledují jen hlasitost. Funguje na ploše a ve standby.");
+        note("Audio is never stored or sent – the clock only tracks loudness. Works on the home screen and in standby.");
         liveText(new Runnable() {
             public void run() {
-                live.setText("mikrofon teď: špička " + ClapDetector.lastPeak + " · pozadí " + ClapDetector.lastBg
-                        + "\n(tlesknutí musí mít špičku nad 5500)");
+                live.setText("mic now: peak " + ClapDetector.lastPeak + " · background " + ClapDetector.lastBg
+                        + "\n(a clap needs a peak above 5500)");
             }
         });
     }
@@ -563,32 +563,32 @@ public class SettingsActivity extends BaseActivity {
         final android.content.SharedPreferences sp = Prefs.get(this);
         heading("Spotify Connect");
         if (!SpotifyService.available(this)) {
-            note("V této verzi aplikace chybí přijímač Spotify Connect.");
+            note("This build has no Spotify Connect receiver.");
             return;
         }
-        toggle("Hodiny jako Spotify reproduktor", "spotify_connect", false, new Runnable() {
+        toggle("Clock as a Spotify speaker", "spotify_connect", false, new Runnable() {
             public void run() {
                 SpotifyService.sync(SettingsActivity.this);
                 render();
             }
         });
-        note("Hudbu pak pouštíš z aplikace Spotify v mobilu nebo PC: ikona zařízení → „"
-                + sp.getString("spotify_name", "Hodiny") + "“. Musí být ve stejné Wi-Fi a potřebuješ Spotify Premium. "
-                + "Po prvním připojení jde hudbu pouštět i přímo z hodin – tlačítko ♪ v doku otevře tvoje playlisty, alba a interprety.");
-        field("Název zařízení", sp.getString("spotify_name", "Hodiny"), "Hodiny",
+        note("Then play music from the Spotify app on your phone or PC: devices icon → \""
+                + sp.getString("spotify_name", "Hodiny") + "\". Both must be on the same Wi-Fi and you need Spotify Premium. "
+                + "After the first connection you can also start music from the clock – the ♪ dock button opens your playlists, albums and artists.");
+        field("Device name", sp.getString("spotify_name", "Hodiny"), "Hodiny",
                 android.text.InputType.TYPE_CLASS_TEXT, new Saver() {
                     public void save(String v) {
                         sp.edit().putString("spotify_name", v.trim().length() == 0 ? "Hodiny" : v.trim()).apply();
                         SpotifyService.restart(SettingsActivity.this);
                     }
                 });
-        TextView l = Ui.text(this, "Kvalita", .034f, Ui.DIM);
+        TextView l = Ui.text(this, "Quality", .034f, Ui.DIM);
         l.setPadding(0, px(.03f), 0, 0);
         content.addView(l);
         final int[] rates = {96, 160, 320};
         int cur = sp.getInt("spotify_bitrate", 160), sel = 1;
         for (int i = 0; i < 3; i++) if (rates[i] == cur) sel = i;
-        choices(new String[]{"Úsporná", "Normální", "Vysoká"}, sel, new Pick() {
+        choices(new String[]{"Low", "Normal", "High"}, sel, new Pick() {
             public void pick(int i) {
                 sp.edit().putInt("spotify_bitrate", rates[i]).apply();
                 SpotifyService.restart(SettingsActivity.this);
@@ -596,34 +596,34 @@ public class SettingsActivity extends BaseActivity {
             }
         });
         if (SpotifyService.enabled(this)) {
-            action("Restartovat přijímač", Ui.TILE, new Runnable() {
+            action("Restart receiver", Ui.TILE, new Runnable() {
                 public void run() {
                     SpotifyService.restart(SettingsActivity.this);
-                    Toast.makeText(SettingsActivity.this, "Restartuji…", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(SettingsActivity.this, "Restarting…", Toast.LENGTH_SHORT).show();
                 }
             });
-            action("Odhlásit účet", Ui.TILE, new Runnable() {
+            action("Sign out", Ui.TILE, new Runnable() {
                 public void run() {
                     SpotifyService.logout(SettingsActivity.this);
-                    Toast.makeText(SettingsActivity.this, "Odhlášeno – připoj se znovu z mobilu", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(SettingsActivity.this, "Signed out – reconnect from your phone", Toast.LENGTH_SHORT).show();
                 }
             });
             liveText(new Runnable() {
                 public void run() {
-                    live.setText("stav: " + SpotifyService.status + "\n\n" + SpotifyService.logTail(12));
+                    live.setText("status: " + SpotifyService.status + "\n\n" + SpotifyService.logTail(12));
                 }
             });
         }
     }
 
     private void system() {
-        heading("Systém");
-        action("⟳  Zkontrolovat aktualizaci", Ui.AMBER, new Runnable() {
+        heading("System");
+        action("⟳  Check for updates", Ui.AMBER, new Runnable() {
             public void run() {
                 Updater.check(SettingsActivity.this);
             }
         });
-        action("Nastavení Androidu  ›", Ui.TILE, new Runnable() {
+        action("Android settings  ›", Ui.TILE, new Runnable() {
             public void run() {
                 startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));
             }
@@ -631,7 +631,7 @@ public class SettingsActivity extends BaseActivity {
         liveText(new Runnable() {
             public void run() {
                 live.setText(App.status(SettingsActivity.this) + "\n\n" + MainActivity.sensorDebug()
-                        + "\nsvětlo teď: " + MainActivity.luxNow + " lx");
+                        + "\nlight now: " + MainActivity.luxNow + " lx");
             }
         });
     }

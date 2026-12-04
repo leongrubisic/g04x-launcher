@@ -12,7 +12,7 @@ import java.util.Random;
 
 /** Jemný vzor v pozadí plochy (prosvítá jen mezerami mezi dlaždicemi). Mění se každý den. */
 public class PatternView extends View {
-    static final String[] NAMES = {"Žádné", "Bauhaus", "Memphis", "Tečky", "Vlny", "Barvy standby"};
+    static final String[] NAMES = {"None", "Bauhaus", "Memphis", "Dots", "Waves", "Standby colours"};
     private int kind;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();

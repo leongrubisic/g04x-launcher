@@ -13,7 +13,7 @@ public class AlarmReceiver extends BroadcastReceiver {
         if (App.CHECK.equals(i.getAction())) {
             Alarms.schedule(c);
             Prefs.get(c).edit().putString("last_check",
-                    new java.text.SimpleDateFormat("d. M. HH:mm", java.util.Locale.US).format(new java.util.Date())).apply();
+                    new java.text.SimpleDateFormat("d/M HH:mm", java.util.Locale.US).format(new java.util.Date())).apply();
             return;
         }
         if ("cz.mathex.hodiny.SUNRISE".equals(i.getAction())) {

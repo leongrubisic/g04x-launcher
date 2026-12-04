@@ -47,7 +47,12 @@ final class Updater {
     }
 
     static void check(final Activity a) {
-        Toast.makeText(a, "Hledám aktualizaci…", Toast.LENGTH_SHORT).show();
+        // English build: the original releases are Czech, so self-update is off
+        if (Boolean.TRUE) {
+            Toast.makeText(a, "Updates are off in the English build", Toast.LENGTH_LONG).show();
+            return;
+        }
+        Toast.makeText(a, "Checking for updates…", Toast.LENGTH_SHORT).show();
         new Thread(new Runnable() {
             public void run() {
                 String error = null, tag = null, url = null, notes = "";
@@ -63,9 +68,9 @@ final class Updater {
                             break;
                         }
                     }
-                    if (url == null) error = "Release " + tag + " nemá přiložené APK.";
+                    if (url == null) error = "Release " + tag + " has no APK attached.";
                 } catch (Exception e) {
-                    error = "Nepodařilo se zjistit verzi (síť?)";
+                    error = "Couldn't check the version (network?)";
                 }
                 final String err = error, t = tag, u = url, n = notes;
                 a.runOnUiThread(new Runnable() {
@@ -76,16 +81,16 @@ final class Updater {
                         }
                         String cur = currentVersion(a);
                         if (!newer(t, cur)) {
-                            Toast.makeText(a, "Máš nejnovější verzi (" + cur + ")", Toast.LENGTH_LONG).show();
+                            Toast.makeText(a, "You have the latest version (" + cur + ")", Toast.LENGTH_LONG).show();
                             return;
                         }
-                        String msg = "Nainstalovaná: " + cur + "\nNová: " + t.replaceFirst("^v", "")
+                        String msg = "Installed: " + cur + "\nNew: " + t.replaceFirst("^v", "")
                                 + (n.trim().length() > 0 ? "\n\n" + n.trim() : "");
                         new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                                .setTitle("Nová verze Hodin")
+                                .setTitle("New Hodiny version")
                                 .setMessage(msg)
-                                .setNegativeButton("Teď ne", null)
-                                .setPositiveButton("Aktualizovat", new DialogInterface.OnClickListener() {
+                                .setNegativeButton("Not now", null)
+                                .setPositiveButton("Update", new DialogInterface.OnClickListener() {
                                     public void onClick(DialogInterface d, int w) {
                                         install(a, u);
                                     }
@@ -98,7 +103,7 @@ final class Updater {
     }
 
     static void install(final Activity a, final String url) {
-        Toast.makeText(a, "Stahuji aktualizaci…", Toast.LENGTH_LONG).show();
+        Toast.makeText(a, "Downloading update…", Toast.LENGTH_LONG).show();
         final Context app = a.getApplicationContext();
         new Thread(new Runnable() {
             public void run() {
@@ -129,7 +134,7 @@ final class Updater {
                     out.close();
                     in.close();
                     con.disconnect();
-                    if (total < 10000) throw new Exception("stažený soubor je moc malý");
+                    if (total < 10000) throw new Exception("downloaded file is too small");
 
                     PendingIntent done = PendingIntent.getBroadcast(app, 3,
                             new Intent(app, UpdateReceiver.class), PendingIntent.FLAG_UPDATE_CURRENT);
@@ -139,7 +144,7 @@ final class Updater {
                     if (session != null) session.abandon();
                     a.runOnUiThread(new Runnable() {
                         public void run() {
-                            Toast.makeText(a, "Aktualizace selhala: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                            Toast.makeText(a, "Update failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
                         }
                     });
                 }

@@ -32,7 +32,7 @@ public class RadioActivity extends BaseActivity {
     private final Handler h = new Handler(Looper.getMainLooper());
     private LinearLayout list;
     private JSONArray results = new JSONArray();
-    private String heading = "NEJPOSLOUCHANĚJŠÍ V ČESKU";
+    private String heading = "MOST PLAYED IN CZECHIA";
 
     private int px(float f) {
         return Ui.px(this, f);
@@ -57,7 +57,7 @@ public class RadioActivity extends BaseActivity {
         field.setPadding(px(.033f), 0, px(.02f), 0);
         field.addView(Ui.icon(this, R.drawable.ic_search, Ui.DIM, .05f));
         final EditText search = new EditText(this);
-        search.setHint("hledat stanici…");
+        search.setHint("search stations…");
         search.setSingleLine(true);
         search.setBackground(null);
         search.setTypeface(Ui.regular());
@@ -68,7 +68,7 @@ public class RadioActivity extends BaseActivity {
         search.setOnEditorActionListener(new TextView.OnEditorActionListener() {
             public boolean onEditorAction(TextView v, int id, KeyEvent e) {
                 String q = v.getText().toString().trim();
-                if (q.length() > 0) load("name=" + enc(q) + "&limit=40", "VÝSLEDKY: " + q.toUpperCase());
+                if (q.length() > 0) load("name=" + enc(q) + "&limit=40", "RESULTS: " + q.toUpperCase());
                 else load(null, null);
                 return true;
             }
@@ -172,14 +172,14 @@ public class RadioActivity extends BaseActivity {
             }
         }
         sp().edit().putString("fav", out.toString()).apply();
-        Toast.makeText(this, removed ? "Odebráno z oblíbených" : "Přidáno do oblíbených", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, removed ? "Removed from favourites" : "Added to favourites", Toast.LENGTH_SHORT).show();
         render();
     }
 
     /** query == null → nejposlouchanější české stanice. */
     private void load(final String query, final String title) {
         final String q = query != null ? query : "countrycode=CZ&order=clickcount&reverse=true&limit=40";
-        heading = title != null ? title : "NEJPOSLOUCHANĚJŠÍ V ČESKU";
+        heading = title != null ? title : "MOST PLAYED IN CZECHIA";
         new Thread(new Runnable() {
             public void run() {
                 JSONArray res = null;
@@ -196,7 +196,7 @@ public class RadioActivity extends BaseActivity {
                 h.post(new Runnable() {
                     public void run() {
                         if (r == null) {
-                            Toast.makeText(RadioActivity.this, "Seznam stanic se nepodařilo načíst", Toast.LENGTH_LONG).show();
+                            Toast.makeText(RadioActivity.this, "Couldn't load the station list", Toast.LENGTH_LONG).show();
                             return;
                         }
                         results = r;
@@ -211,7 +211,7 @@ public class RadioActivity extends BaseActivity {
         list.removeAllViews();
         JSONArray fav = favorites();
         if (fav.length() > 0) {
-            section("OBLÍBENÉ");
+            section("FAVOURITES");
             LinearLayout row = null;
             for (int i = 0; i < fav.length(); i++) {
                 if (i % 3 == 0) {
@@ -232,7 +232,7 @@ public class RadioActivity extends BaseActivity {
         }
         section(heading);
         if (results.length() == 0) {
-            list.addView(Ui.text(this, "načítám…", .045f, Ui.DIM));
+            list.addView(Ui.text(this, "loading…", .045f, Ui.DIM));
         }
         for (int i = 0; i < results.length(); i++) {
             JSONObject o = results.optJSONObject(i);

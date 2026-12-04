@@ -68,17 +68,17 @@ public class PartyActivity extends Activity {
         controls.setGravity(Gravity.CENTER_VERTICAL);
         controls.setPadding(px(.03f), px(.02f), px(.03f), px(.02f));
         controls.setBackground(Ui.round(0xCC000000, px(.05f)));
-        bRhythm = chip("Rytmus", new Runnable() {
+        bRhythm = chip("Rhythm", new Runnable() {
             public void run() {
                 setMode(RHYTHM);
             }
         });
-        bCycle = chip("Cykly", new Runnable() {
+        bCycle = chip("Cycle", new Runnable() {
             public void run() {
                 setMode(CYCLE);
             }
         });
-        TextView bStrobe = chip("Strobo (drž)", null);
+        TextView bStrobe = chip("Strobe (hold)", null);
         bStrobe.setOnTouchListener(new View.OnTouchListener() {
             public boolean onTouch(View v, MotionEvent e) {
                 int a = e.getActionMasked();
@@ -93,7 +93,7 @@ public class PartyActivity extends Activity {
                 if (mc != null) mc.getTransportControls().skipToNext();
             }
         });
-        TextView bEnd = chip("✕  Konec", new Runnable() {
+        TextView bEnd = chip("✕  End", new Runnable() {
             public void run() {
                 close();
             }

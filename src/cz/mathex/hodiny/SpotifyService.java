@@ -41,7 +41,7 @@ public class SpotifyService extends Service {
     private static final int RATE = 44100;
 
     static volatile SpotifyService instance;
-    static volatile String status = "vypnuto";   // pro nastavení
+    static volatile String status = "off";   // pro nastavení
     static volatile String user = "";
     private static final ArrayList<String> log = new ArrayList<String>();
 
@@ -100,7 +100,7 @@ public class SpotifyService extends Service {
         super.onCreate();
         instance = this;
         Notification n = new Notification.Builder(this).setSmallIcon(R.drawable.ic_music)
-                .setContentTitle("Spotify Connect").setContentText("Hodiny jsou připravené jako reproduktor")
+                .setContentTitle("Spotify Connect").setContentText("The clock is ready as a speaker")
                 .setPriority(Notification.PRIORITY_MIN).build();
         startForeground(44, n);
         android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
@@ -145,7 +145,7 @@ public class SpotifyService extends Service {
         if (mlock != null) mlock.release();
         if (wlock != null) wlock.release();
         abandonFocus();
-        status = "vypnuto";
+        status = "off";
         super.onDestroy();
     }
 
@@ -214,7 +214,7 @@ public class SpotifyService extends Service {
                 while (!stopping) {
                     runOnce();
                     if (stopping) break;
-                    status = "restartuji…";
+                    status = "restarting…";
                     try {
                         Thread.sleep(restartDelay);
                     } catch (InterruptedException e) {
@@ -240,7 +240,7 @@ public class SpotifyService extends Service {
             // linuxová binárka nezná umístění certifikátů na Androidu → bez toho selže HTTPS ke Spotify
             pb.environment().put("SSL_CERT_DIR", "/system/etc/security/cacerts:/apex/com.android.conscrypt/cacerts:/data/misc/keychain/certs-added");
             pb.directory(dir);
-            status = "spouštím…";
+            status = "starting…";
             addLog("--- start " + new java.util.Date());
             final Process p = pb.start();
             proc = p;
@@ -258,13 +258,13 @@ public class SpotifyService extends Service {
                     }
                 }
             }, "spotify-log").start();
-            if (status.equals("spouštím…")) status = "běží";
+            if (status.equals("starting…")) status = "running";
             pump(p.getInputStream());
             int code = p.waitFor();
-            addLog("--- konec (kód " + code + ")");
+            addLog("--- exit (code " + code + ")");
         } catch (Exception e) {
-            addLog("chyba: " + e);
-            status = "chyba: " + e.getMessage();
+            addLog("error: " + e);
+            status = "error: " + e.getMessage();
         } finally {
             proc = null;
         }
@@ -282,7 +282,7 @@ public class SpotifyService extends Service {
                 byte[] b = Prefs.readAll(new java.io.FileInputStream(new File(f, "cmdline")));
                 if (new String(b, "UTF-8").contains("libgolibrespot.so")) {
                     android.os.Process.killProcess(pid);
-                    addLog("ukončen starý proces " + pid);
+                    addLog("killed old process " + pid);
                 }
             } catch (Exception ignored) {
             }
@@ -376,11 +376,11 @@ public class SpotifyService extends Service {
     private void apply(JSONObject st) {
         if (session == null) return;
         if (st == null) {
-            if (proc != null && status.equals("běží")) status = "běží (API zatím neodpovídá)";
+            if (proc != null && status.equals("running")) status = "running (API not responding yet)";
             return;
         }
         user = st.optString("username", "");
-        status = user.length() > 0 ? "připojeno · " + user : "čeká na připojení ze Spotify";
+        status = user.length() > 0 ? "connected · " + user : "waiting for a connection from Spotify";
         JSONObject tr = st.optJSONObject("track");
         boolean stopped = st.optBoolean("stopped", true) || tr == null;
         boolean paused = st.optBoolean("paused", false);

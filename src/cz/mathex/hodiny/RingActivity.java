@@ -54,7 +54,7 @@ public class RingActivity extends Activity {
         wob.setDuration(1100);
         wob.setRepeatCount(android.animation.ValueAnimator.INFINITE);
         wob.start();
-        TextView cl = Ui.text(this, "Budík", .035f, Ui.AMBER);
+        TextView cl = Ui.text(this, "Alarm", .035f, Ui.AMBER);
         cl.setTypeface(Ui.medium());
         chip.addView(cl, Ui.left(this, .02f));
         center.addView(chip, new LinearLayout.LayoutParams(-2, -2));
@@ -83,7 +83,7 @@ public class RingActivity extends Activity {
             LinearLayout pr = Ui.box(this, false);
             pr.setGravity(Gravity.CENTER_VERTICAL);
             pr.addView(Ui.icon(this, R.drawable.ic_printer, Ui.DIM, .0375f));
-            pr.addView(Ui.text(this, "po vypnutí se vytiskne ranní zpráva", .037f, Ui.DIM), Ui.left(this, .017f));
+            pr.addView(Ui.text(this, "the morning report prints when you stop", .037f, Ui.DIM), Ui.left(this, .017f));
             center.addView(pr, Ui.top(this, .025f));
         }
 
@@ -95,11 +95,11 @@ public class RingActivity extends Activity {
         LinearLayout snoozeB = Ui.box(this, true);
         snoozeB.setGravity(Gravity.CENTER);
         snoozeB.setBackground(Ui.tile(this, Ui.TILE, .058f));
-        TextView st = Ui.text(this, "Odložit", .054f, Ui.INK);
+        TextView st = Ui.text(this, "Snooze", .054f, Ui.INK);
         st.setTypeface(Ui.medium());
         st.setGravity(Gravity.CENTER);
         snoozeB.addView(st, new LinearLayout.LayoutParams(-2, -2));
-        snoozeB.addView(Ui.text(this, "o " + Alarms.SNOOZE_MIN + " minut", .031f, Ui.DIM), Ui.top(this, .01f));
+        snoozeB.addView(Ui.text(this, "for " + Alarms.SNOOZE_MIN + " minutes", .031f, Ui.DIM), Ui.top(this, .01f));
         snoozeB.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 snooze();
@@ -107,7 +107,7 @@ public class RingActivity extends Activity {
         });
         buttons.addView(snoozeB, Ui.lp(0, -1, 1f));
 
-        TextView stop = Ui.text(this, "Vypnout", .0625f, Ui.ON_AMBER);
+        TextView stop = Ui.text(this, "Stop", .0625f, Ui.ON_AMBER);
         stop.setTypeface(Ui.medium());
         stop.setGravity(Gravity.CENTER);
         stop.setBackground(Ui.tile(this, Ui.AMBER, .058f));

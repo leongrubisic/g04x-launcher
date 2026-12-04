@@ -48,7 +48,7 @@ public class RadioService extends Service {
     public void onCreate() {
         super.onCreate();
         audio = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-        session = new MediaSession(this, "Hodiny rádio");
+        session = new MediaSession(this, "Hodiny radio");
         session.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
         session.setSessionActivity(PendingIntent.getActivity(this, 5, new Intent(this, RadioActivity.class),
                 PendingIntent.FLAG_UPDATE_CURRENT));
@@ -115,14 +115,14 @@ public class RadioService extends Service {
             });
             player.setOnErrorListener(new MediaPlayer.OnErrorListener() {
                 public boolean onError(MediaPlayer mp, int what, int extra) {
-                    Toast.makeText(RadioService.this, "Stanice „" + name + "“ nejde přehrát", Toast.LENGTH_LONG).show();
+                    Toast.makeText(RadioService.this, "Station \"" + name + "\" can't be played", Toast.LENGTH_LONG).show();
                     stopAll();
                     return true;
                 }
             });
             player.prepareAsync();
         } catch (Exception e) {
-            Toast.makeText(this, "Stanice nejde přehrát", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Station can't be played", Toast.LENGTH_LONG).show();
             stopAll();
         }
     }
@@ -130,7 +130,7 @@ public class RadioService extends Service {
     private void publishMetadata() {
         MediaMetadata.Builder b = new MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, name)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, "rádio");
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, "radio");
         if (logo != null) b.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, logo);
         session.setMetadata(b.build());
     }
@@ -222,7 +222,7 @@ public class RadioService extends Service {
         Notification n = new Notification.Builder(this)
                 .setSmallIcon(android.R.drawable.ic_media_play)
                 .setContentTitle("📻 " + name)
-                .setContentText("Hodiny – rádio")
+                .setContentText("Hodiny – radio")
                 .setContentIntent(PendingIntent.getActivity(this, 6, new Intent(this, RadioActivity.class),
                         PendingIntent.FLAG_UPDATE_CURRENT))
                 .setOngoing(true)

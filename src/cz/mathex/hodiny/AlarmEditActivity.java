@@ -75,14 +75,14 @@ public class AlarmEditActivity extends BaseActivity {
         step1.addView(wheels, wl);
 
         LinearLayout b1 = Ui.box(this, false);
-        b1.addView(button("Zrušit", Ui.TILE, Ui.INK, new Runnable() {
+        b1.addView(button("Cancel", Ui.TILE, Ui.INK, new Runnable() {
             public void run() {
                 finish();
             }
         }), Ui.lp(0, -1, 1f));
         LinearLayout.LayoutParams nl = Ui.lp(0, -1, 1.6f);
         nl.leftMargin = px(.03f);
-        b1.addView(button("Další  ›", Ui.AMBER, Ui.ON_AMBER, new Runnable() {
+        b1.addView(button("Next  ›", Ui.AMBER, Ui.ON_AMBER, new Runnable() {
             public void run() {
                 showStep(2);
             }
@@ -98,13 +98,13 @@ public class AlarmEditActivity extends BaseActivity {
         step2.addView(when2, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout seg = Ui.box(this, false);
-        onceBtn = segment("Jednou", new Runnable() {
+        onceBtn = segment("Once", new Runnable() {
             public void run() {
                 days = 0;
                 render2();
             }
         });
-        repeatBtn = segment("Opakovat", new Runnable() {
+        repeatBtn = segment("Repeat", new Runnable() {
             public void run() {
                 if (days == 0) days = 0x1F; // výchozí Po–Pá
                 render2();
@@ -138,9 +138,9 @@ public class AlarmEditActivity extends BaseActivity {
         }
         daysBox.addView(dayRow, new LinearLayout.LayoutParams(-1, px(.115f)));
         LinearLayout quick = Ui.box(this, false);
-        quick.addView(chip("Po – Pá", 0x1F), Ui.lp(0, -1, 1f));
-        quick.addView(chip("Víkend", 0x60), marginLeft(Ui.lp(0, -1, 1f)));
-        quick.addView(chip("Každý den", 0x7F), marginLeft(Ui.lp(0, -1, 1f)));
+        quick.addView(chip("Mon – Fri", 0x1F), Ui.lp(0, -1, 1f));
+        quick.addView(chip("Weekend", 0x60), marginLeft(Ui.lp(0, -1, 1f)));
+        quick.addView(chip("Every day", 0x7F), marginLeft(Ui.lp(0, -1, 1f)));
         LinearLayout.LayoutParams ql = new LinearLayout.LayoutParams(-1, px(.09f));
         ql.topMargin = px(.017f);
         daysBox.addView(quick, ql);
@@ -154,7 +154,7 @@ public class AlarmEditActivity extends BaseActivity {
         pr.setBackground(Ui.tile(this, Ui.TILE, .04f));
         pr.setPadding(px(.04f), 0, px(.025f), 0);
         pr.addView(Ui.icon(this, R.drawable.ic_printer, Ui.INK, .05f));
-        TextView pt = Ui.text(this, "Po vypnutí vytisknout ranní zprávu", .04f, Ui.INK);
+        TextView pt = Ui.text(this, "Print the morning report when stopped", .04f, Ui.INK);
         LinearLayout.LayoutParams ptl = Ui.lp(0, -2, 1f);
         ptl.leftMargin = px(.025f);
         pr.addView(pt, ptl);
@@ -175,7 +175,7 @@ public class AlarmEditActivity extends BaseActivity {
         step2.addView(new View(this), Ui.lp(-1, 0, 1f));
 
         LinearLayout b2 = Ui.box(this, false);
-        b2.addView(button("‹  Čas", Ui.TILE, Ui.INK, new Runnable() {
+        b2.addView(button("‹  Time", Ui.TILE, Ui.INK, new Runnable() {
             public void run() {
                 showStep(1);
             }
@@ -183,7 +183,7 @@ public class AlarmEditActivity extends BaseActivity {
         if (id >= 0) {
             LinearLayout.LayoutParams dl = Ui.lp(0, -1, 1f);
             dl.leftMargin = px(.025f);
-            b2.addView(button("Smazat", Ui.TILE, Ui.BAD, new Runnable() {
+            b2.addView(button("Delete", Ui.TILE, Ui.BAD, new Runnable() {
                 public void run() {
                     delete();
                 }
@@ -191,7 +191,7 @@ public class AlarmEditActivity extends BaseActivity {
         }
         LinearLayout.LayoutParams svl = Ui.lp(0, -1, 1.5f);
         svl.leftMargin = px(.025f);
-        b2.addView(button("Uložit", Ui.AMBER, Ui.ON_AMBER, new Runnable() {
+        b2.addView(button("Save", Ui.AMBER, Ui.ON_AMBER, new Runnable() {
             public void run() {
                 save();
             }
@@ -267,9 +267,9 @@ public class AlarmEditActivity extends BaseActivity {
 
     private void updateWhen() {
         Alarms.Alarm a = current();
-        String w = "zazvoní " + whenText(Alarms.nextTrigger(a, System.currentTimeMillis()));
+        String w = "rings " + whenText(Alarms.nextTrigger(a, System.currentTimeMillis()));
         when1.setText(w);
-        when2.setText(a.timeText() + "  ·  " + w.replace("zazvoní ", ""));
+        when2.setText(a.timeText() + "  ·  " + w.replace("rings ", ""));
     }
 
     private void render2() {
@@ -284,7 +284,7 @@ public class AlarmEditActivity extends BaseActivity {
             dayViews[i].setBackground(Ui.round(on ? Ui.AMBER : Ui.TILE, px(.035f)));
             dayViews[i].setTextColor(on ? Ui.ON_AMBER : Ui.INK);
         }
-        printPill.setText(print ? "ZAP" : "VYP");
+        printPill.setText(print ? "ON" : "OFF");
         printPill.setTextColor(print ? Ui.ON_AMBER : Ui.DIM);
         printPill.setBackground(Ui.round(print ? Ui.AMBER : Ui.TILE_PRESSED, px(.05f)));
         updateWhen();
@@ -297,10 +297,10 @@ public class AlarmEditActivity extends BaseActivity {
         Calendar today = Calendar.getInstance();
         int diff = c.get(Calendar.DAY_OF_YEAR) - today.get(Calendar.DAY_OF_YEAR);
         if (c.get(Calendar.YEAR) != today.get(Calendar.YEAR)) diff = 1;
-        String day = diff == 0 ? "dnes" : diff == 1 ? "zítra"
-                : new java.text.SimpleDateFormat("EEEE", new Locale("cs", "CZ")).format(c.getTime());
+        String day = diff == 0 ? "today" : diff == 1 ? "tomorrow"
+                : new java.text.SimpleDateFormat("EEEE", Locale.ENGLISH).format(c.getTime());
         int m = c.get(Calendar.MINUTE);
-        return day + " v " + c.get(Calendar.HOUR_OF_DAY) + ":" + (m < 10 ? "0" : "") + m;
+        return day + " at " + c.get(Calendar.HOUR_OF_DAY) + ":" + (m < 10 ? "0" : "") + m;
     }
 
     private void save() {
@@ -323,7 +323,7 @@ public class AlarmEditActivity extends BaseActivity {
         if (t > 0) {
             long min = (t - System.currentTimeMillis()) / 60000 + 1;
             String s = min >= 60 ? (min / 60) + " h " + (min % 60) + " min" : min + " min";
-            Toast.makeText(this, "Budík zazvoní za " + s, Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Alarm rings in " + s, Toast.LENGTH_SHORT).show();
         }
         finish();
     }

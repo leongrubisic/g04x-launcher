@@ -98,15 +98,15 @@ public class RingService extends Service {
                 new Intent(this, RingService.class).setAction(DISMISS), PendingIntent.FLAG_UPDATE_CURRENT);
         Notification n = new Notification.Builder(this)
                 .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-                .setContentTitle("⏰ Budík")
-                .setContentText("Ťukni pro otevření")
+                .setContentTitle("⏰ Alarm")
+                .setContentText("Tap to open")
                 .setCategory(Notification.CATEGORY_ALARM)
                 .setPriority(Notification.PRIORITY_MAX)
                 .setOngoing(true)
                 .setContentIntent(openPi)
                 .setFullScreenIntent(openPi, true) // druhá cesta, jak otevřít obrazovku budíku
-                .addAction(android.R.drawable.ic_media_pause, "Odložit", snoozePi)
-                .addAction(android.R.drawable.ic_lock_idle_alarm, "Vypnout", stopPi)
+                .addAction(android.R.drawable.ic_media_pause, "Snooze", snoozePi)
+                .addAction(android.R.drawable.ic_lock_idle_alarm, "Stop", stopPi)
                 .build();
         startForeground(43, n);
     }
@@ -180,7 +180,7 @@ public class RingService extends Service {
         if (!sp.getBoolean("alarm_radio", false)) return;
         final String url = sp.getString("alarm_radio_url", "");
         if (url.length() == 0) return;
-        final String name = sp.getString("alarm_radio_name", "Rádio");
+        final String name = sp.getString("alarm_radio_name", "Radio");
         final String fav = sp.getString("alarm_radio_favicon", "");
         new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
             public void run() {

@@ -22,9 +22,9 @@ import java.net.URL;
 /** Nativní ovládání termotiskárny přes API thermoprint-serveru (Bearer token z nastavení). */
 public class PrinterActivity extends BaseActivity {
     private static final String[][] BUTTONS = {
-            {"morning", "☀️", "Ranní zpráva"}, {"todo", "✅", "Todo"}, {"shopping", "🛒", "Nákup"},
-            {"status", "🌐", "Stav webů"}, {"moodle", "🎓", "Moodle"}, {"planes", "✈️", "Letadla"},
-            {"xkcd_random", "🤓", "xkcd"}, {"test", "🧾", "Test tisku"},
+            {"morning", "☀️", "Morning report"}, {"todo", "✅", "Todo"}, {"shopping", "🛒", "Shopping"},
+            {"status", "🌐", "Site status"}, {"moodle", "🎓", "Moodle"}, {"planes", "✈️", "Planes"},
+            {"xkcd_random", "🤓", "xkcd"}, {"test", "🧾", "Test print"},
     };
 
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -67,14 +67,14 @@ public class PrinterActivity extends BaseActivity {
     }
 
     static String explain(Res r) {
-        if (r.code == -1) return "Server tiskárny nedostupný";
-        if (r.code == 401) return "Špatný API token (⚙ Nastavení)";
+        if (r.code == -1) return "Printer server unreachable";
+        if (r.code == 401) return "Wrong API token (⚙ Settings)";
         try {
             String m = new JSONObject(r.body).optString("message", "");
             if (m.length() > 0) return m;
         } catch (Exception ignored) {
         }
-        return r.code < 300 ? "Odesláno do tiskárny" : "Chyba serveru " + r.code;
+        return r.code < 300 ? "Sent to printer" : "Server error " + r.code;
     }
 
     @Override
@@ -82,7 +82,7 @@ public class PrinterActivity extends BaseActivity {
         super.onCreate(b);
         LinearLayout root = Ui.box(this, true);
         root.setBackgroundColor(Ui.BG);
-        root.addView(Ui.bar(this, "Tiskárna", "⟳", new View.OnClickListener() {
+        root.addView(Ui.bar(this, "Printer", "⟳", new View.OnClickListener() {
             public void onClick(View v) {
                 loadStatus();
             }
@@ -93,7 +93,7 @@ public class PrinterActivity extends BaseActivity {
         body.setPadding(pad, 0, pad, pad);
         root.addView(body, Ui.lp(-1, 0, 1f));
 
-        status = Ui.text(this, "načítám stav…", .042f, Ui.DIM);
+        status = Ui.text(this, "loading status…", .042f, Ui.DIM);
         status.setSingleLine(true);
         status.setEllipsize(android.text.TextUtils.TruncateAt.END);
         body.addView(status, new LinearLayout.LayoutParams(-1, -2));
@@ -112,7 +112,7 @@ public class PrinterActivity extends BaseActivity {
         setContentView(root);
 
         if (Prefs.apiToken(this).length() == 0) {
-            status.setText("Chybí API token – podrž počasí na ploše → Nastavení");
+            status.setText("API token missing – long-press the weather on the home screen → Settings");
             status.setTextColor(Ui.BAD);
         } else {
             loadStatus();
@@ -183,9 +183,9 @@ public class PrinterActivity extends BaseActivity {
             StringBuilder sb = new StringBuilder();
             JSONObject agent = o.optJSONObject("agent");
             Object online = agent != null ? agent.opt("online") : null;
-            sb.append(Boolean.TRUE.equals(online) ? "🟢 tiskárna ok" : Boolean.FALSE.equals(online) ? "🔴 tiskárna offline" : "⚪ tiskárna ?");
+            sb.append(Boolean.TRUE.equals(online) ? "🟢 printer ok" : Boolean.FALSE.equals(online) ? "🔴 printer offline" : "⚪ printer ?");
             int pending = o.optInt("pending", 0);
-            if (pending > 0) sb.append("   ·   fronta ").append(pending);
+            if (pending > 0) sb.append("   ·   queue ").append(pending);
             JSONArray sites = o.optJSONArray("sites");
             StringBuilder down = new StringBuilder();
             if (sites != null) {
@@ -197,11 +197,11 @@ public class PrinterActivity extends BaseActivity {
                     }
                 }
             }
-            sb.append("   ·   ").append(down.length() > 0 ? "🔴 dole: " + down : "🟢 weby ok");
+            sb.append("   ·   ").append(down.length() > 0 ? "🔴 down: " + down : "🟢 sites ok");
             status.setText(sb.toString());
             status.setTextColor(down.length() > 0 || Boolean.FALSE.equals(online) ? Ui.BAD : Ui.DIM);
         } catch (Exception e) {
-            status.setText("Stav: neznámá odpověď serveru");
+            status.setText("Status: unknown server response");
         }
     }
 

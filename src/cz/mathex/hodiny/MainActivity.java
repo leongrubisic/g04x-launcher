@@ -46,13 +46,13 @@ import java.util.Random;
  * Po 15 s bez dotyku standby; ve tmě tlumeně červený. Jas ze senzoru světla, mávnutí rukou probudí.
  */
 public class MainActivity extends Activity {
-    private static final Locale CS = new Locale("cs", "CZ");
+    private static final Locale CS = Locale.ENGLISH;
     private static final long WEATHER_EVERY = 15 * 60 * 1000L;
     private static final long STANDBY_IDLE = 15 * 1000L;
     private static final String SPOTIFY = "com.spotify.music";
 
     private final Handler h = new Handler(Looper.getMainLooper());
-    private final SimpleDateFormat dateFmt = new SimpleDateFormat("EEEE · d. MMMM", CS);
+    private final SimpleDateFormat dateFmt = new SimpleDateFormat("EEEE · MMMM d", CS);
 
     // plocha
     private TextView clock, date, alarmTime, alarmLeft, wTemp, wDesc, wRange;
@@ -111,7 +111,7 @@ public class MainActivity extends Activity {
     private float luxBase = -1;
     private long luxDipAt;
     /** Živé hodnoty senzorů pro nastavení (ladění). */
-    static volatile String sensorInfo = "senzory: zatím nic";
+    static volatile String sensorInfo = "sensors: nothing yet";
     private static volatile float lastProx = -1;
     static volatile float luxNow = -1;
     private ClapDetector clap;
@@ -198,7 +198,7 @@ public class MainActivity extends Activity {
         wCard.setGravity(Gravity.CENTER_VERTICAL);
         wCard.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                wDesc.setText("aktualizuji…");
+                wDesc.setText("updating…");
                 loadWeather();
             }
         });
@@ -221,7 +221,7 @@ public class MainActivity extends Activity {
         wTemp.setLetterSpacing(-0.03f);
         wRow.addView(wTemp, Ui.left(this, .025f));
         wCard.addView(wRow);
-        wDesc = Ui.text(this, "načítám počasí…", .037f, Ui.INK);
+        wDesc = Ui.text(this, "loading weather…", .037f, Ui.INK);
         wDesc.setSingleLine(true);
         wDesc.setEllipsize(TextUtils.TruncateAt.END);
         wCard.addView(wDesc, Ui.top(this, .02f));
@@ -274,11 +274,11 @@ public class MainActivity extends Activity {
         media.addView(art, new LinearLayout.LayoutParams(px(.125f), px(.125f)));
 
         LinearLayout mt = Ui.box(this, true);
-        mTitle = Ui.text(this, "Nic nehraje", .038f, Ui.INK);
+        mTitle = Ui.text(this, "Nothing playing", .038f, Ui.INK);
         mTitle.setTypeface(Ui.medium());
         mTitle.setSingleLine(true);
         mTitle.setEllipsize(TextUtils.TruncateAt.END);
-        mSub = Ui.text(this, "ťukni pro rádio", .031f, Ui.DIM);
+        mSub = Ui.text(this, "tap for radio", .031f, Ui.DIM);
         mSub.setSingleLine(true);
         mSub.setEllipsize(TextUtils.TruncateAt.END);
         mt.addView(mTitle);
@@ -423,7 +423,7 @@ public class MainActivity extends Activity {
         }
         Yeelight.toggle(this, new Yeelight.Done() {
             public void done(boolean ok, org.json.JSONArray r) {
-                if (!ok) android.widget.Toast.makeText(MainActivity.this, "Žárovka neodpovídá", android.widget.Toast.LENGTH_SHORT).show();
+                if (!ok) android.widget.Toast.makeText(MainActivity.this, "Bulb not responding", android.widget.Toast.LENGTH_SHORT).show();
                 h.postDelayed(new Runnable() {
                     public void run() {
                         updateBulb();
@@ -591,14 +591,14 @@ public class MainActivity extends Activity {
                 if (standbyOn && sbFace.poke(StandbyFace.POKE_CLAP)) { /* Očička se leknou, ale nebudí */ }
                 if (count == 2) { // 2× = světlo
                     if (Yeelight.configured(MainActivity.this)) toggleLight();
-                    android.widget.Toast.makeText(MainActivity.this, "👏👏  světlo", android.widget.Toast.LENGTH_SHORT).show();
+                    android.widget.Toast.makeText(MainActivity.this, "👏👏  light", android.widget.Toast.LENGTH_SHORT).show();
                 } else { // 3× = play / pauza
                     if (mc != null) {
                         if (isPlaying(mc)) mc.getTransportControls().pause();
                         else mc.getTransportControls().play();
                     }
-                    android.widget.Toast.makeText(MainActivity.this, "👏👏👏  " + (mc == null ? "nic nehraje"
-                            : isPlaying(mc) ? "pauza" : "hraje"), android.widget.Toast.LENGTH_SHORT).show();
+                    android.widget.Toast.makeText(MainActivity.this, "👏👏👏  " + (mc == null ? "nothing playing"
+                            : isPlaying(mc) ? "paused" : "playing"), android.widget.Toast.LENGTH_SHORT).show();
                 }
             }
         });
@@ -835,8 +835,8 @@ public class MainActivity extends Activity {
         }
         if (lightSensor != null) sensors.registerListener(sensorListener, lightSensor, SensorManager.SENSOR_DELAY_GAME);
         if (proxSensor != null) sensors.registerListener(sensorListener, proxSensor, SensorManager.SENSOR_DELAY_GAME);
-        sensorInfo = "světlo: " + (lightSensor != null ? lightSensor.getName() : "není")
-                + "\npřiblížení: " + (proxSensor != null ? proxSensor.getName() + " (max " + proxSensor.getMaximumRange() + ")" : "není");
+        sensorInfo = "light: " + (lightSensor != null ? lightSensor.getName() : "none")
+                + "\nproximity: " + (proxSensor != null ? proxSensor.getName() + " (max " + proxSensor.getMaximumRange() + ")" : "none");
     }
 
     private final SensorEventListener sensorListener = new SensorEventListener() {
@@ -907,8 +907,8 @@ public class MainActivity extends Activity {
 
     /** Živé hodnoty pro nastavení. */
     static String sensorDebug() {
-        return sensorInfo + "\nposlední tlačítko: " + lastKey + "\nteď: přiblížení " + lastProx + " · mikrofon špička " + ClapDetector.lastPeak
-                + " / pozadí " + ClapDetector.lastBg;
+        return sensorInfo + "\nlast button: " + lastKey + "\nnow: proximity " + lastProx + " · mic peak " + ClapDetector.lastPeak
+                + " / background " + ClapDetector.lastBg;
     }
 
     // ================================================================== budík
@@ -920,9 +920,9 @@ public class MainActivity extends Activity {
 
     private static String countdown(long ms) {
         long min = (ms + 59999) / 60000;
-        if (min >= 48 * 60) return "za " + (min / (24 * 60)) + " dny";
-        if (min >= 60) return "za " + (min / 60) + " h" + (min % 60 > 0 ? " " + (min % 60) + " min" : "");
-        return "za " + min + " min";
+        if (min >= 48 * 60) return "in " + (min / (24 * 60)) + " days";
+        if (min >= 60) return "in " + (min / 60) + " h" + (min % 60 > 0 ? " " + (min % 60) + " min" : "");
+        return "in " + min + " min";
     }
 
     private void updateAlarm() {
@@ -931,13 +931,13 @@ public class MainActivity extends Activity {
         if (ai == null && Alarms.expectedNext(this) > 0) {
             // budík je zapnutý, ale systém ho nemá → hned znovu naplánovat a ukázat varování
             Alarms.schedule(this);
-            alarmTime.setText("⚠ budík nenaplánován – opravuji");
+            alarmTime.setText("⚠ alarm not scheduled – fixing");
             alarmTime.setTextColor(Ui.BAD);
             alarmLeft.setText("");
             return;
         }
         if (ai == null) {
-            alarmTime.setText("žádný budík");
+            alarmTime.setText("no alarm");
             alarmLeft.setText("");
             alarmTime.setTextColor(Ui.DIM);
             alarmPill.setBackground(Ui.tile(this, Ui.TILE, .033f));
@@ -951,10 +951,10 @@ public class MainActivity extends Activity {
         a.setTimeInMillis(ai.getTriggerTime());
         int diff = dayDiff(Calendar.getInstance(), a);
         String day;
-        if (diff == 0) day = "dnes";
-        else if (diff == 1) day = "zítra";
+        if (diff == 0) day = "today";
+        else if (diff == 1) day = "tomorrow";
         else if (diff < 7) day = new SimpleDateFormat("EEEE", CS).format(a.getTime());
-        else day = new SimpleDateFormat("d. M.", CS).format(a.getTime());
+        else day = new SimpleDateFormat("d/M", CS).format(a.getTime());
         String time = a.get(Calendar.HOUR_OF_DAY) + ":" + two(a.get(Calendar.MINUTE));
         String left = "· " + countdown(ai.getTriggerTime() - System.currentTimeMillis());
         // ověření: systém má zvonění opravdu naplánované na čas, který čekáme?
@@ -1001,7 +1001,7 @@ public class MainActivity extends Activity {
                 String js = null;
                 try {
                     js = Prefs.http("https://wttr.in/" + java.net.URLEncoder.encode(q, "UTF-8").replace("+", "%20")
-                            + "?format=j1&lang=cs");
+                            + "?format=j1&lang=en");
                     new JSONObject(js).getJSONArray("current_condition"); // validace
                 } catch (Exception e) {
                     js = null;
@@ -1018,7 +1018,7 @@ public class MainActivity extends Activity {
                             // zkusit znovu za 2 minuty
                             Prefs.get(MainActivity.this).edit().putLong("weather_ts", now - WEATHER_EVERY + 120000).apply();
                             String cached = Prefs.get(MainActivity.this).getString("weather_wttr", null);
-                            if (cached == null) wDesc.setText("počasí nedostupné");
+                            if (cached == null) wDesc.setText("weather unavailable");
                             else showWeather(cached);
                         }
                     }
@@ -1057,7 +1057,7 @@ public class MainActivity extends Activity {
             int hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
             wIcon.setImageResource(weatherIcon(code, hr >= 7 && hr < 19));
             wTemp.setText(num(cur, "temp_C") + "°");
-            String desc = val(cur, "lang_cs");
+            String desc = val(cur, "weatherDesc");
             if (desc == null || desc.trim().length() == 0) desc = describe(code);
             wDesc.setText(Prefs.weatherName(this) + " · " + desc.trim().toLowerCase(CS));
 
@@ -1070,7 +1070,7 @@ public class MainActivity extends Activity {
                 if (Integer.parseInt(h.getString("time")) / 100 + 3 > hr) rain = Math.max(rain, (int) num(h, "chanceofrain"));
             }
             wRange.setText("↑ " + num(today, "maxtempC") + "°   ↓ " + num(today, "mintempC") + "°"
-                    + (rain >= 20 ? "   ·   déšť " + rain + " %" : ""));
+                    + (rain >= 20 ? "   ·   rain " + rain + " %" : ""));
 
             // další 4 tříhodinové úseky (wttr má hodnoty po 3 h), i přes půlnoc
             hours.removeAllViews();
@@ -1095,7 +1095,7 @@ public class MainActivity extends Activity {
                 }
             }
         } catch (Exception e) {
-            wDesc.setText("počasí: chyba dat, ťukni pro obnovení");
+            wDesc.setText("weather: data error, tap to refresh");
             Prefs.get(this).edit().remove("weather_wttr").putLong("weather_ts", 0).apply();
         }
     }
@@ -1116,18 +1116,18 @@ public class MainActivity extends Activity {
 
     private static String describe(int c) {
         switch (c) {
-            case 113: return "jasno";
-            case 116: return "polojasno";
-            case 119: return "oblačno";
-            case 122: return "zataženo";
-            case 143: case 248: case 260: return "mlha";
-            case 176: case 263: case 266: case 293: case 296: case 353: return "slabý déšť";
-            case 299: case 302: case 356: return "déšť";
-            case 305: case 308: case 359: return "silný déšť";
-            case 323: case 326: case 368: return "slabé sněžení";
-            case 329: case 332: case 335: case 338: case 371: case 227: case 230: return "sněžení";
-            case 200: case 386: case 389: case 392: case 395: return "bouřka";
-            default: return "srážky";
+            case 113: return "clear";
+            case 116: return "partly cloudy";
+            case 119: return "cloudy";
+            case 122: return "overcast";
+            case 143: case 248: case 260: return "fog";
+            case 176: case 263: case 266: case 293: case 296: case 353: return "light rain";
+            case 299: case 302: case 356: return "rain";
+            case 305: case 308: case 359: return "heavy rain";
+            case 323: case 326: case 368: return "light snow";
+            case 329: case 332: case 335: case 338: case 371: case 227: case 230: return "snow";
+            case 200: case 386: case 389: case 392: case 395: return "thunderstorm";
+            default: return "precipitation";
         }
     }
 
@@ -1220,7 +1220,7 @@ public class MainActivity extends Activity {
         }
         setController(null);
         Sounds.play(this, Sounds.BACK);
-        android.widget.Toast.makeText(this, "Hudba vypnuta", android.widget.Toast.LENGTH_SHORT).show();
+        android.widget.Toast.makeText(this, "Music stopped", android.widget.Toast.LENGTH_SHORT).show();
     }
 
     private static boolean isPlaying(MediaController m) {
@@ -1265,11 +1265,11 @@ public class MainActivity extends Activity {
             showArt(null);
             mArtIcon.setImageResource(R.drawable.ic_radio);
             if (needMediaPermission) {
-                mTitle.setText("Povol ovládání hudby");
-                mSub.setText("ťukni sem → Hodiny → Povolit");
+                mTitle.setText("Allow music control");
+                mSub.setText("tap here → Hodiny → Allow");
             } else {
-                mTitle.setText("Nic nehraje");
-                mSub.setText("ťukni pro rádio");
+                mTitle.setText("Nothing playing");
+                mSub.setText("tap for radio");
             }
             return;
         }
@@ -1282,7 +1282,7 @@ public class MainActivity extends Activity {
         String artist = md != null ? md.getString(MediaMetadata.METADATA_KEY_ARTIST) : null;
         String app = appLabel(mc.getPackageName());
         String t = title != null && title.length() > 0 ? title : app;
-        String sub = radio ? "rádio · živě" : (artist != null && artist.length() > 0 ? artist : app);
+        String sub = radio ? "radio · live" : (artist != null && artist.length() > 0 ? artist : app);
         mTitle.setText(t);
         mSub.setText(sub);
         sbTitle.setText(t);
@@ -1482,24 +1482,24 @@ public class MainActivity extends Activity {
         LinearLayout row = Ui.box(this, false);
         row.setGravity(Gravity.CENTER);
         boolean radioOn = mc != null;
-        quickItem(row, R.drawable.w_moon, "Vzhled", new Runnable() {
+        quickItem(row, R.drawable.w_moon, "Look", new Runnable() {
             public void run() {
                 nextFace();
             }
         }, false);
-        quickItem(row, R.drawable.ic_bulb, "Světlo", new Runnable() {
+        quickItem(row, R.drawable.ic_bulb, "Light", new Runnable() {
             public void run() {
                 toggleLight();
                 hideQuickMenu();
             }
         }, true);
-        quickItem(row, R.drawable.ic_alarm, "Budík za 8 h", new Runnable() {
+        quickItem(row, R.drawable.ic_alarm, "Alarm in 8 h", new Runnable() {
             public void run() {
                 quickAlarm(8 * 60);
                 hideQuickMenu();
             }
         }, true);
-        quickItem(row, radioOn ? R.drawable.ic_power : R.drawable.ic_radio, radioOn ? "Vypnout hudbu" : "Rádio",
+        quickItem(row, radioOn ? R.drawable.ic_power : R.drawable.ic_radio, radioOn ? "Stop music" : "Radio",
                 new Runnable() {
                     public void run() {
                         quickRadio();
@@ -1507,7 +1507,7 @@ public class MainActivity extends Activity {
                     }
                 }, true);
         quickMenu.addView(row, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
-        TextView hint = Ui.text(this, "klepni mimo pro zavření", .03f, Ui.DIM);
+        TextView hint = Ui.text(this, "tap outside to close", .03f, Ui.DIM);
         FrameLayout.LayoutParams hl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         hl.bottomMargin = px(.06f);
         quickMenu.addView(hint, hl);
@@ -1585,7 +1585,7 @@ public class MainActivity extends Activity {
         Alarms.save(this, list);
         Alarms.schedule(this);
         updateAlarm();
-        android.widget.Toast.makeText(this, "Budík v " + a.timeText(), android.widget.Toast.LENGTH_LONG).show();
+        android.widget.Toast.makeText(this, "Alarm at " + a.timeText(), android.widget.Toast.LENGTH_LONG).show();
     }
 
     /** Rádio: hraje → vypnout; jinak stanice z nastavení budíku, nebo první oblíbená. */
@@ -1694,7 +1694,7 @@ public class MainActivity extends Activity {
                     } catch (Exception ignored) {
                     }
                 }
-                if (res == null) { // server bez /api/today nebo nedostupný → jen svátek
+                if (false && res == null) { // server bez /api/today nebo nedostupný → jen svátek
                     try {
                         JSONArray j = new JSONArray(Prefs.http("https://svatky.adresa.info/json?date="
                                 + new SimpleDateFormat("ddMM", Locale.US).format(new java.util.Date())));
@@ -1726,13 +1726,13 @@ public class MainActivity extends Activity {
         try {
             JSONObject o = new JSONObject(js);
             String nd = o.optString("nameday", "");
-            if (nd.length() > 0 && !"null".equals(nd)) addChip(R.drawable.ic_nameday, Ui.TEAL, "svátek má " + nd);
+            if (nd.length() > 0 && !"null".equals(nd)) addChip(R.drawable.ic_nameday, Ui.TEAL, "name day: " + nd);
             JSONArray b = o.optJSONArray("birthdays");
             for (int i = 0; b != null && i < b.length() && chips.getChildCount() < 3; i++) {
                 JSONObject x = b.optJSONObject(i);
                 int in = x.optInt("in_days", 99);
                 if (in > 2) continue;
-                String when = in == 0 ? "dnes" : in == 1 ? "zítra" : "pozítří";
+                String when = in == 0 ? "today" : in == 1 ? "tomorrow" : "in 2 days";
                 String age = x.isNull("age") ? "" : " (" + x.optInt("age") + ")";
                 addChip(R.drawable.ic_cake, Ui.AMBER, when + " " + x.optString("name") + age);
             }

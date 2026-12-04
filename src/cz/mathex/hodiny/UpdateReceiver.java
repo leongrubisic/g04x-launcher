@@ -19,7 +19,7 @@ public class UpdateReceiver extends BroadcastReceiver {
             }
         } else if (status != PackageInstaller.STATUS_SUCCESS) {
             String msg = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
-            Toast.makeText(c, "Aktualizace se nenainstalovala" + (msg != null ? ": " + msg : ""), Toast.LENGTH_LONG).show();
+            Toast.makeText(c, "Update was not installed" + (msg != null ? ": " + msg : ""), Toast.LENGTH_LONG).show();
         }
     }
 }

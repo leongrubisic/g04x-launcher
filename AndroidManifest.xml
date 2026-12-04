@@ -125,7 +125,7 @@
 
         <service
             android:name=".MediaListener"
-            android:label="Hodiny – ovládání hudby"
+            android:label="Hodiny – music control"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
             android:exported="true">
             <intent-filter>
