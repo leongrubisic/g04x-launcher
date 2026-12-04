@@ -48,7 +48,10 @@ import java.util.Random;
 public class MainActivity extends Activity {
     private static final Locale CS = Locale.ENGLISH;
     private static final long WEATHER_EVERY = 15 * 60 * 1000L;
-    private static final long STANDBY_IDLE = 15 * 1000L;
+    /** Idle time before standby (Settings → Look), 0 = never. */
+    private long standbyIdle() {
+        return Prefs.get(this).getInt("standby_idle_sec", 15) * 1000L;
+    }
     private static final String SPOTIFY = "com.spotify.music";
 
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -494,9 +497,9 @@ public class MainActivity extends Activity {
         sbWeatherTemp = Ui.text(this, "", .06f, Ui.DIM);
         sbWeatherTemp.setTypeface(Ui.display());
         sbWeather.addView(sbWeatherTemp, Ui.left(this, .015f));
-        FrameLayout.LayoutParams wl = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+        FrameLayout.LayoutParams wl = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
         wl.topMargin = px(.04f);
-        wl.rightMargin = px(.05f);
+        wl.leftMargin = px(.05f);
         standby.addView(sbWeather, wl);
         sbWeather.setVisibility(View.GONE);
 
@@ -855,7 +858,7 @@ public class MainActivity extends Activity {
                 if (c.get(Calendar.MINUTE) % 5 == 0) loadToday(true); // next calendar event chip
             }
             if (now - Prefs.get(MainActivity.this).getLong("weather_ts", 0) > WEATHER_EVERY) loadWeather();
-            if (!standbyOn && hasWindowFocus() && now - lastTouch > STANDBY_IDLE) setStandby(true);
+            if (!standbyOn && hasWindowFocus() && standbyIdle() > 0 && now - lastTouch > standbyIdle()) setStandby(true);
             if (standbyOn) {
                 updateAmbient(); // sama se omezí na jednou za 8 s
                 if (c.get(Calendar.SECOND) % 3 == 0) checkArt();

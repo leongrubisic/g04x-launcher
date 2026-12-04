@@ -40,6 +40,14 @@ public class StandbyFace extends View {
     // Sun position location: default Makarska, updated from the weather location
     private static volatile double LAT = 43.297, LON = 17.017;
 
+    static double lat() {
+        return LAT;
+    }
+
+    static double lon() {
+        return LON;
+    }
+
     static void setLocation(double lat, double lon) {
         if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return;
         LAT = lat;

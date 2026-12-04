@@ -376,6 +376,16 @@ public class SettingsActivity extends BaseActivity {
         note("The standby background takes a tint from the bulb, and Lava, Bauhaus, Memphis and Pop art use its colour. When music plays, the album colour wins.");
         toggle("Standby in the album cover colour", "art_color", true, null);
         toggle("Weather on standby", "standby_weather", true, null);
+        heading("Standby starts after");
+        final int[] idle = {15, 30, 60, 120, 300, 0};
+        int is = 0;
+        for (int i = 0; i < idle.length; i++) if (idle[i] == sp.getInt("standby_idle_sec", 15)) is = i;
+        choices(new String[]{"15 s", "30 s", "1 min", "2 min", "5 min", "Never"}, is, new Pick() {
+            public void pick(int i) {
+                sp.edit().putInt("standby_idle_sec", idle[i]).apply();
+                render();
+            }
+        });
 
         heading("Home background");
         choices(PatternView.NAMES, sp.getInt("home_pattern", 0), new Pick() {

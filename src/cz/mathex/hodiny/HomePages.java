@@ -75,9 +75,9 @@ final class HomePages {
         sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
         calList = Ui.box(a, true);
         sv.addView(calList);
-        p.addView(sv, Ui.top(a, .03f));
-        ((LinearLayout.LayoutParams) sv.getLayoutParams()).height = 0;
-        ((LinearLayout.LayoutParams) sv.getLayoutParams()).weight = 1;
+        LinearLayout.LayoutParams svl = new LinearLayout.LayoutParams(-1, 0, 1f);
+        svl.topMargin = px(.03f);
+        p.addView(sv, svl);
         restoreCalendar();
         return p;
     }
@@ -233,7 +233,9 @@ final class HomePages {
                 txt.addView(m, Ui.top(a, .004f));
             }
             row.addView(txt, Ui.lp(0, -2, 1f));
-            calList.addView(row, Ui.top(a, .012f));
+            LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2);
+            rl.topMargin = px(.012f);
+            calList.addView(row, rl);
             shown++;
         }
     }
@@ -264,71 +266,143 @@ final class HomePages {
         return null;
     }
 
-    // ================================================================== weather
+    // ================================================================== weather (7 days, Open-Meteo)
+    private static final long WEEK_EVERY = 60 * 60 * 1000L;
+    private boolean weekLoading;
+
     View weatherPage() {
         TextView[] sub = new TextView[1];
         LinearLayout p = page("Weather", sub);
         wTitle = sub[0];
         wDays = Ui.box(a, false);
-        p.addView(wDays, Ui.top(a, .035f));
-        ((LinearLayout.LayoutParams) wDays.getLayoutParams()).height = 0;
-        ((LinearLayout.LayoutParams) wDays.getLayoutParams()).weight = 1;
+        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(-1, 0, 1f);
+        dl.topMargin = px(.035f);
+        p.addView(wDays, dl);
         wSun = Ui.text(a, "", .036f, Ui.DIM);
         wSun.setGravity(Gravity.CENTER_HORIZONTAL);
-        p.addView(wSun, Ui.top(a, .025f));
-        TextView loading = Ui.text(a, "loading weather…", .042f, Ui.DIM);
-        wDays.addView(loading);
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, -2);
+        sl.topMargin = px(.025f);
+        p.addView(wSun, sl);
+        wDays.addView(Ui.text(a, "loading weather…", .042f, Ui.DIM));
+        try {
+            String cached = sp().getString("om_cache", null);
+            if (cached != null) renderWeek(new JSONObject(cached));
+        } catch (Exception ignored) {
+        }
         return p;
     }
 
-    void showWeather(JSONObject o) {
-        if (wDays == null) return;
-        try {
-            wTitle.setText(Prefs.weatherName(a));
-            JSONArray days = o.getJSONArray("weather");
-            wDays.removeAllViews();
-            SimpleDateFormat in = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
-            SimpleDateFormat out = new SimpleDateFormat("EEEE", Locale.ENGLISH);
-            for (int i = 0; i < days.length() && i < 3; i++) {
-                JSONObject d = days.getJSONObject(i);
-                JSONArray hourly = d.getJSONArray("hourly");
-                JSONObject noon = hourly.getJSONObject(Math.min(4, hourly.length() - 1));
-                int rain = 0;
-                for (int k = 0; k < hourly.length(); k++) rain = Math.max(rain, hourly.getJSONObject(k).optInt("chanceofrain"));
-                String name = i == 0 ? "Today" : i == 1 ? "Tomorrow" : out.format(in.parse(d.getString("date")));
+    /** Called after the home weather (wttr.in) loads; that also fixes the location used here. */
+    void showWeather(JSONObject wttr) {
+        if (wTitle != null) wTitle.setText(Prefs.weatherName(a));
+        if (System.currentTimeMillis() - sp().getLong("om_ts", 0) > WEEK_EVERY
+                || !Prefs.weatherQuery(a).equals(sp().getString("om_q", ""))) loadWeek();
+    }
 
-                LinearLayout col = Ui.box(a, true);
-                col.setGravity(Gravity.CENTER_HORIZONTAL);
-                col.setBackground(Ui.round(Ui.TILE, px(.05f)));
-                col.setPadding(px(.02f), px(.035f), px(.02f), px(.03f));
-                TextView n = Ui.text(a, name, .042f, i == 0 ? Ui.AMBER : Ui.SOFT);
-                n.setTypeface(Ui.medium());
-                col.addView(n);
-                ImageView ic = Ui.icon(a, MainActivity.weatherIcon(noon.optInt("weatherCode"), true), Ui.SOFT, .13f);
-                col.addView(ic, Ui.top(a, .025f));
-                TextView t = Ui.text(a, d.optString("maxtempC") + "°", .1f, Ui.INK);
-                t.setTypeface(Ui.display());
-                col.addView(t, Ui.top(a, .015f));
-                col.addView(Ui.text(a, "low " + d.optString("mintempC") + "°", .036f, Ui.DIM));
-                String desc = "";
+    private void loadWeek() {
+        if (weekLoading) return;
+        weekLoading = true;
+        final double lat = StandbyFace.lat(), lon = StandbyFace.lon();
+        final String q = Prefs.weatherQuery(a);
+        new Thread(new Runnable() {
+            public void run() {
+                String js = null;
                 try {
-                    desc = noon.getJSONArray("weatherDesc").getJSONObject(0).getString("value").trim();
-                } catch (Exception ignored) {
+                    js = Prefs.http(String.format(Locale.US, "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f"
+                            + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset"
+                            + "&timezone=auto&forecast_days=7", lat, lon));
+                    new JSONObject(js).getJSONObject("daily");
+                } catch (Exception e) {
+                    js = null;
                 }
-                TextView ds = Ui.text(a, desc.toLowerCase(Locale.ENGLISH), .033f, Ui.SOFT);
-                ds.setGravity(Gravity.CENTER_HORIZONTAL);
-                ds.setMaxLines(2);
-                ds.setEllipsize(TextUtils.TruncateAt.END);
-                col.addView(ds, Ui.top(a, .015f));
-                if (rain >= 20) col.addView(Ui.text(a, "rain " + rain + " %", .033f, Ui.TEAL), Ui.top(a, .008f));
-                LinearLayout.LayoutParams cl = Ui.lp(0, -1, 1f);
-                if (i > 0) cl.leftMargin = px(.02f);
-                wDays.addView(col, cl);
+                final String res = js;
+                h.post(new Runnable() {
+                    public void run() {
+                        weekLoading = false;
+                        if (res == null) return;
+                        sp().edit().putString("om_cache", res).putLong("om_ts", System.currentTimeMillis()).putString("om_q", q).apply();
+                        try {
+                            renderWeek(new JSONObject(res));
+                        } catch (Exception ignored) {
+                        }
+                    }
+                });
             }
-            JSONObject astro = days.getJSONObject(0).getJSONArray("astronomy").getJSONObject(0);
-            wSun.setText("sunrise " + to24(astro.optString("sunrise")) + "   ·   sunset " + to24(astro.optString("sunset")));
+        }).start();
+    }
+
+    private void renderWeek(JSONObject o) throws Exception {
+        if (wDays == null) return;
+        wTitle.setText(Prefs.weatherName(a));
+        JSONObject d = o.getJSONObject("daily");
+        JSONArray time = d.getJSONArray("time"), code = d.getJSONArray("weather_code"),
+                max = d.getJSONArray("temperature_2m_max"), min = d.getJSONArray("temperature_2m_min"),
+                rain = d.optJSONArray("precipitation_probability_max");
+        wDays.removeAllViews();
+        SimpleDateFormat in = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        SimpleDateFormat dn = new SimpleDateFormat("EEE", Locale.ENGLISH);
+        String today = in.format(new Date());
+        int n = Math.min(7, time.length());
+        for (int i = 0; i < n; i++) {
+            String date = time.getString(i);
+            boolean isToday = date.equals(today);
+            LinearLayout col = Ui.box(a, true);
+            col.setGravity(Gravity.CENTER_HORIZONTAL);
+            col.setBackground(Ui.round(isToday ? Ui.TILE_PRESSED : Ui.TILE, px(.04f)));
+            col.setPadding(px(.008f), px(.03f), px(.008f), px(.025f));
+            TextView nm = Ui.text(a, isToday ? "Today" : dn.format(in.parse(date)), .036f, isToday ? Ui.AMBER : Ui.SOFT);
+            nm.setTypeface(Ui.medium());
+            nm.setSingleLine(true);
+            col.addView(nm);
+            col.addView(Ui.icon(a, wmoIcon(code.optInt(i)), Ui.SOFT, .095f), Ui.top(a, .025f));
+            TextView hi = Ui.text(a, Math.round(max.optDouble(i)) + "°", .062f, Ui.INK);
+            hi.setTypeface(Ui.display());
+            col.addView(hi, Ui.top(a, .02f));
+            col.addView(Ui.text(a, Math.round(min.optDouble(i)) + "°", .04f, Ui.DIM), Ui.top(a, .004f));
+            View gap = new View(a);
+            col.addView(gap, Ui.lp(-1, 0, 1f));
+            int r = rain != null ? rain.optInt(i, 0) : 0;
+            TextView rt = Ui.text(a, r >= 10 ? r + "%" : " ", .032f, Ui.TEAL);
+            col.addView(rt);
+            LinearLayout.LayoutParams cl = Ui.lp(0, -1, 1f);
+            if (i > 0) cl.leftMargin = px(.012f);
+            wDays.addView(col, cl);
+        }
+        try {
+            String sr = d.getJSONArray("sunrise").getString(0), ss = d.getJSONArray("sunset").getString(0);
+            wSun.setText(describeWmo(code.optInt(0)) + " today   ·   sunrise " + hm(sr) + "   ·   sunset " + hm(ss)
+                   );
         } catch (Exception ignored) {
         }
+    }
+
+    /** "2026-12-05T07:02" → "7:02". */
+    private static String hm(String iso) {
+        int t = iso.indexOf('T');
+        String s = t >= 0 ? iso.substring(t + 1) : iso;
+        return s.startsWith("0") ? s.substring(1) : s;
+    }
+
+    static int wmoIcon(int c) {
+        if (c == 0) return R.drawable.w_sun;
+        if (c <= 2) return R.drawable.w_partly;
+        if (c == 3) return R.drawable.w_cloud;
+        if (c == 45 || c == 48) return R.drawable.w_fog;
+        if ((c >= 71 && c <= 77) || c == 85 || c == 86) return R.drawable.w_snow;
+        if (c >= 95) return R.drawable.w_storm;
+        return R.drawable.w_rain;
+    }
+
+    static String describeWmo(int c) {
+        if (c == 0) return "Clear";
+        if (c <= 2) return "Partly cloudy";
+        if (c == 3) return "Overcast";
+        if (c == 45 || c == 48) return "Fog";
+        if (c >= 51 && c <= 57) return "Drizzle";
+        if ((c >= 61 && c <= 67) || (c >= 80 && c <= 82)) return "Rain";
+        if ((c >= 71 && c <= 77) || c == 85 || c == 86) return "Snow";
+        if (c >= 95) return "Thunderstorm";
+        return "Mixed";
     }
 
     /** "06:58 AM" → "6:58". */
