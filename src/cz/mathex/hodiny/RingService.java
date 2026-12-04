@@ -111,14 +111,31 @@ public class RingService extends Service {
         startForeground(43, n);
     }
 
+    private long fadeMs, fadeStart;
+
+    /** Gradual alarm: volume rises along a perceptual curve over the fade-in time. */
+    private final Runnable fade = new Runnable() {
+        public void run() {
+            if (player == null || !ringing) return;
+            float t = Math.min(1f, (System.currentTimeMillis() - fadeStart) / (float) fadeMs);
+            float v = .03f + .97f * t * t;
+            try {
+                player.setVolume(v, v);
+            } catch (Exception ignored) {
+            }
+            if (t < 1f) h.postDelayed(this, 250);
+        }
+    };
+
     private void startSound() {
         audio = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         audio.requestAudioFocus(focus, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT);
         int max = audio.getStreamMaxVolume(AudioManager.STREAM_ALARM);
-        if (audio.getStreamVolume(AudioManager.STREAM_ALARM) < max / 2) {
-            audio.setStreamVolume(AudioManager.STREAM_ALARM, Math.max(1, (int) (max * 0.7)), 0);
-        }
+        int target = Prefs.get(this).getInt("alarm_volume", 80);
+        audio.setStreamVolume(AudioManager.STREAM_ALARM, Math.max(1, Math.round(max * target / 100f)), 0);
+        String chosen = Prefs.get(this).getString("alarm_sound", "");
         Uri[] candidates = {
+                chosen.length() > 0 ? Uri.parse(chosen) : null,
                 RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_ALARM),
                 RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
                 RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
@@ -135,8 +152,12 @@ public class RingService extends Service {
                 p.setDataSource(this, u);
                 p.setLooping(true);
                 p.prepare();
+                fadeMs = Prefs.get(this).getInt("alarm_fade_sec", 60) * 1000L;
+                fadeStart = System.currentTimeMillis();
+                p.setVolume(fadeMs > 0 ? .03f : 1f, fadeMs > 0 ? .03f : 1f);
                 p.start();
                 player = p;
+                if (fadeMs > 0) h.postDelayed(fade, 250);
                 return;
             } catch (Exception ignored) {
             }
@@ -192,6 +213,7 @@ public class RingService extends Service {
     private void stopAll() {
         ringing = false;
         h.removeCallbacks(auto);
+        h.removeCallbacks(fade);
         if (player != null) {
             try {
                 player.stop();

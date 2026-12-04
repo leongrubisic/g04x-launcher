@@ -28,12 +28,12 @@ final class Prefs {
 
     /** Název místa zobrazený u počasí. */
     static String weatherName(Context c) {
-        return get(c).getString("w_name", "Prague");
+        return get(c).getString("w_name", "Makarska");
     }
 
     /** Dotaz pro wttr.in – výchozí jsou souřadnice Prahy (centrum). */
     static String weatherQuery(Context c) {
-        return get(c).getString("w_query", "50.088,14.421");
+        return get(c).getString("w_query", "43.297,17.017");
     }
 
     static String printerUrl(Context c) {

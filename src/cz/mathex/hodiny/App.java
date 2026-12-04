@@ -53,6 +53,7 @@ public class App extends Application {
         });
         scheduleChecks(this);
         Alarms.schedule(this);
+        RemoteServer.sync(this); // web control panel on port 8080
     }
 
     /** Pravidelná kontrola budíků (přežije i to, že by se plán někde ztratil). */

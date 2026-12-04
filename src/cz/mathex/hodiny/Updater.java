@@ -22,7 +22,10 @@ import java.net.URL;
  * Release musí mít tag „v1.5“ apod. a jako přílohu .apk podepsané stejným klíčem.
  */
 final class Updater {
-    static final String LATEST = "https://api.github.com/repos/mathexresources/g04x-launcher/releases/latest";
+    /** GitHub repo ("owner/name") that publishes releases of this build; set in Settings → System. */
+    static String repo(Context c) {
+        return Prefs.get(c).getString("update_repo", "").trim();
+    }
 
     private Updater() {}
 
@@ -47,9 +50,9 @@ final class Updater {
     }
 
     static void check(final Activity a) {
-        // English build: the original releases are Czech, so self-update is off
-        if (Boolean.TRUE) {
-            Toast.makeText(a, "Updates are off in the English build", Toast.LENGTH_LONG).show();
+        final String repo = repo(a);
+        if (!repo.matches("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")) {
+            Toast.makeText(a, "Set your GitHub repo (owner/name) in Settings → System first", Toast.LENGTH_LONG).show();
             return;
         }
         Toast.makeText(a, "Checking for updates…", Toast.LENGTH_SHORT).show();
@@ -57,7 +60,7 @@ final class Updater {
             public void run() {
                 String error = null, tag = null, url = null, notes = "";
                 try {
-                    JSONObject rel = new JSONObject(Prefs.http(LATEST));
+                    JSONObject rel = new JSONObject(Prefs.http("https://api.github.com/repos/" + repo + "/releases/latest"));
                     tag = rel.getString("tag_name");
                     notes = rel.optString("body", "");
                     JSONArray assets = rel.getJSONArray("assets");

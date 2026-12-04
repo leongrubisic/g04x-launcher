@@ -37,7 +37,14 @@ public class StandbyFace extends View {
     static final int COUNT = NAMES.length;
 
     private static final Locale CS = Locale.ENGLISH;
-    private static final double LAT = 50.08, LON = 14.42;
+    // Sun position location: default Makarska, updated from the weather location
+    private static volatile double LAT = 43.297, LON = 17.017;
+
+    static void setLocation(double lat, double lon) {
+        if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return;
+        LAT = lat;
+        LON = lon;
+    }
 
     private int style;
     private String alarmTime, alarmLeft;

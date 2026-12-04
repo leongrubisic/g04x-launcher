@@ -32,7 +32,7 @@ public class RadioActivity extends BaseActivity {
     private final Handler h = new Handler(Looper.getMainLooper());
     private LinearLayout list;
     private JSONArray results = new JSONArray();
-    private String heading = "MOST PLAYED IN CZECHIA";
+    private String heading = "MOST PLAYED IN CROATIA";
 
     private int px(float f) {
         return Ui.px(this, f);
@@ -178,8 +178,8 @@ public class RadioActivity extends BaseActivity {
 
     /** query == null → nejposlouchanější české stanice. */
     private void load(final String query, final String title) {
-        final String q = query != null ? query : "countrycode=CZ&order=clickcount&reverse=true&limit=40";
-        heading = title != null ? title : "MOST PLAYED IN CZECHIA";
+        final String q = query != null ? query : "countrycode=HR&order=clickcount&reverse=true&limit=40";
+        heading = title != null ? title : "MOST PLAYED IN CROATIA";
         new Thread(new Runnable() {
             public void run() {
                 JSONArray res = null;

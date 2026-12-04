@@ -40,7 +40,7 @@ public class AlarmEditActivity extends BaseActivity {
         int h0 = a != null ? a.hour : Prefs.get(this).getInt("last_h", 7);
         int m0 = a != null ? a.minute : Prefs.get(this).getInt("last_m", 0);
         days = a != null ? a.days : 0;
-        print = a != null ? a.print : Prefs.get(this).getBoolean("last_print", true);
+        print = false;
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Ui.BG);
@@ -170,7 +170,7 @@ public class AlarmEditActivity extends BaseActivity {
         });
         LinearLayout.LayoutParams prl = new LinearLayout.LayoutParams(-1, px(.13f));
         prl.topMargin = px(.025f);
-        step2.addView(pr, prl);
+        // printer removed: the morning-print row is not shown
 
         step2.addView(new View(this), Ui.lp(-1, 0, 1f));
 

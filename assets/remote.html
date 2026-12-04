@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#171310">
+<title>Hodiny Remote</title>
+<style>
+  :root {
+    --bg: #171310; --tile: #241e19; --tile2: #2f2721; --ink: #f3ebe2; --dim: #a5978a;
+    --amber: #f2a641; --on-amber: #241405; --teal: #5cc8b8; --bad: #e0695a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: 16px; max-width: 560px; margin-inline: auto;
+  }
+  header { display: flex; align-items: baseline; justify-content: space-between; margin: 4px 2px 18px; }
+  h1 { font-size: 26px; font-weight: 600; margin: 0; letter-spacing: -.02em; }
+  h1 span { color: var(--amber); }
+  .ver { color: var(--dim); font-size: 13px; }
+  section { background: var(--tile); border-radius: 18px; padding: 16px; margin-bottom: 14px; }
+  h2 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); margin: 0 0 12px; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row + .row { margin-top: 8px; }
+  input[type=text], input[type=time], input[type=number] {
+    flex: 1; min-width: 0; background: var(--tile2); color: var(--ink); border: 1px solid transparent;
+    border-radius: 12px; padding: 12px 14px; font: inherit;
+  }
+  input:focus { outline: none; border-color: var(--amber); }
+  button {
+    background: var(--tile2); color: var(--ink); border: 0; border-radius: 12px;
+    padding: 12px 16px; font: inherit; font-weight: 500; cursor: pointer; white-space: nowrap;
+  }
+  button:active { transform: scale(.97); }
+  button.primary { background: var(--amber); color: var(--on-amber); }
+  button.teal { background: var(--teal); color: #0d2622; }
+  button.danger { color: var(--bad); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+  .alarm { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--tile2); }
+  .alarm:first-child { border-top: 0; padding-top: 0; }
+  .alarm .t { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .alarm .d { color: var(--dim); font-size: 14px; flex: 1; }
+  .alarm.off .t, .alarm.off .d { opacity: .45; }
+  .pill { min-width: 58px; padding: 8px 10px; border-radius: 999px; font-size: 14px; }
+  .pill.on { background: var(--amber); color: var(--on-amber); }
+  .days { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .days button { padding: 8px 0; width: 42px; font-size: 14px; border-radius: 10px; }
+  .days button.sel { background: var(--amber); color: var(--on-amber); }
+  input[type=range] { flex: 1; accent-color: var(--amber); height: 32px; }
+  .muted { color: var(--dim); font-size: 14px; }
+  .playing { color: var(--teal); font-size: 14px; margin-bottom: 10px; }
+  #toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px);
+    background: var(--ink); color: var(--bg); padding: 10px 18px; border-radius: 999px;
+    font-size: 14px; opacity: 0; transition: .2s; pointer-events: none;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%); }
+  label.field { display: block; color: var(--dim); font-size: 13px; margin: 10px 2px 6px; }
+  label.field:first-of-type { margin-top: 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Hodiny <span>Remote</span></h1>
+  <div class="ver" id="ver"></div>
+</header>
+
+<section>
+  <h2>Message on screen</h2>
+  <div class="row">
+    <input type="text" id="msg" placeholder="Dinner's ready!" maxlength="200">
+    <button class="primary" onclick="sendMsg()">Show</button>
+  </div>
+  <div class="row">
+    <button onclick="speak()">🔊 Say it out loud</button>
+    <button onclick="post('message', {text: ''})">Clear</button>
+  </div>
+</section>
+
+<section>
+  <h2>Alarms</h2>
+  <div id="alarms" class="muted">Loading…</div>
+  <div class="row" style="margin-top:14px">
+    <input type="time" id="atime" value="07:00">
+    <button class="primary" onclick="addAlarm()">Add</button>
+  </div>
+  <div class="days" id="days"></div>
+  <div class="muted" style="margin-top:6px">No days selected = rings once.</div>
+</section>
+
+<section>
+  <h2>Radio</h2>
+  <div class="playing" id="playing"></div>
+  <div class="grid" id="stations"></div>
+  <div class="row" style="margin-top:8px"><button onclick="post('radio/stop')">⏹ Stop</button></div>
+</section>
+
+<section>
+  <h2>Volume &amp; screen</h2>
+  <div class="row">
+    <span>🔈</span><input type="range" id="vol" min="0" max="100" oninput="volChanged()"><span>🔊</span>
+  </div>
+  <div class="row">
+    <button onclick="post('standby', {on: 1})">🌙 Standby</button>
+    <button onclick="post('standby', {on: 0})">☀️ Wake</button>
+    <button id="lightBtn" onclick="post('light/toggle')">💡 Light</button>
+  </div>
+</section>
+
+<section>
+  <h2>Settings</h2>
+  <label class="field" for="weather">Weather location (town or lat,lon)</label>
+  <div class="row"><input type="text" id="weather"><button onclick="saveSetting('weather')">Save</button></div>
+  <label class="field" for="calendar">Calendar iCal link (secret address)</label>
+  <div class="row"><input type="text" id="calendar" placeholder="https://calendar.google.com/…/basic.ics"><button onclick="saveSetting('calendar')">Save</button></div>
+  <label class="field" for="repo">Update source (GitHub owner/repo)</label>
+  <div class="row"><input type="text" id="repo" placeholder="leon/g04x-launcher"><button onclick="saveSetting('repo')">Save</button></div>
+</section>
+
+<div id="toast"></div>
+
+<script>
+  const DAY = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+  let days = 0, volTimer = null, editing = false;
+
+  function toast(t) {
+    const el = document.getElementById('toast');
+    el.textContent = t; el.classList.add('show');
+    clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 1800);
+  }
+
+  async function post(cmd, data) {
+    try {
+      const r = await fetch('/api/' + cmd, { method: 'POST', body: new URLSearchParams(data || {}) });
+      const j = await r.json();
+      if (!j.ok) { toast(j.error || 'Failed'); return null; }
+      setTimeout(load, 300);
+      return j;
+    } catch (e) { toast('Clock not reachable'); return null; }
+  }
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+  async function sendMsg() {
+    const t = document.getElementById('msg').value.trim();
+    if (!t) return;
+    if (await post('message', { text: t, seconds: 30 })) toast('Shown on the clock');
+  }
+  async function speak() {
+    const t = document.getElementById('msg').value.trim();
+    if (!t) return;
+    if (await post('speak', { text: t })) toast('Speaking');
+  }
+
+  function drawDays() {
+    const box = document.getElementById('days');
+    box.innerHTML = '';
+    DAY.forEach((d, i) => {
+      const b = document.createElement('button');
+      b.textContent = d;
+      if (days & (1 << i)) b.className = 'sel';
+      b.onclick = () => { days ^= (1 << i); drawDays(); };
+      box.appendChild(b);
+    });
+  }
+
+  async function addAlarm() {
+    const t = document.getElementById('atime').value;
+    if (!t) return;
+    if (await post('alarm/add', { time: t, days })) { toast('Alarm set for ' + t); days = 0; drawDays(); }
+  }
+
+  function volChanged() {
+    clearTimeout(volTimer);
+    volTimer = setTimeout(() => { post('volume', { v: document.getElementById('vol').value }); volTimer = null; }, 150);
+  }
+
+  async function saveSetting(k) {
+    const d = {}; d[k] = document.getElementById(k).value.trim();
+    if (await post('settings', d)) toast('Saved');
+  }
+
+  function when(ms) {
+    if (!ms) return '';
+    const m = Math.round((ms - Date.now()) / 60000);
+    if (m < 0) return '';
+    if (m < 60) return ' · in ' + m + ' min';
+    if (m < 48 * 60) return ' · in ' + Math.floor(m / 60) + ' h ' + (m % 60) + ' min';
+    return ' · in ' + Math.round(m / 1440) + ' days';
+  }
+
+  async function load() {
+    let s;
+    try { s = await (await fetch('/api/status')).json(); } catch (e) { return; }
+    document.getElementById('ver').textContent = 'v' + s.version;
+
+    const al = document.getElementById('alarms');
+    if (!s.alarms.length) al.innerHTML = '<span class="muted">No alarms yet.</span>';
+    else al.innerHTML = s.alarms.map(a =>
+      `<div class="alarm ${a.on ? '' : 'off'}">
+         <div class="t">${esc(a.time)}</div>
+         <div class="d">${esc(a.daysText)}${a.on ? when(a.next) : ''}</div>
+         <button class="pill ${a.on ? 'on' : ''}" onclick="post('alarm/toggle',{id:${a.id}})">${a.on ? 'ON' : 'OFF'}</button>
+         <button class="danger" onclick="if(confirm('Delete ${esc(a.time)}?'))post('alarm/delete',{id:${a.id}})">✕</button>
+       </div>`).join('');
+
+    document.getElementById('playing').textContent = s.playing ? '▶ ' + s.playing : '';
+    const st = document.getElementById('stations');
+    st.innerHTML = s.stations.length
+      ? s.stations.map((n, i) => `<button class="${n === s.playing ? 'teal' : ''}" onclick="post('radio/play',{i:${i}})">${esc(n)}</button>`).join('')
+      : '<span class="muted">Mark ★ favourite stations in Radio on the clock first.</span>';
+
+    if (!volTimer) document.getElementById('vol').value = s.volume;
+    document.getElementById('lightBtn').style.display = s.light ? '' : 'none';
+
+    if (!editing) {
+      document.getElementById('weather').value = s.weather;
+      document.getElementById('calendar').value = s.calendar;
+      document.getElementById('repo').value = s.repo;
+    }
+  }
+
+  document.querySelectorAll('input[type=text]').forEach(i => {
+    i.addEventListener('focus', () => editing = true);
+    i.addEventListener('blur', () => setTimeout(() => editing = false, 500));
+  });
+  document.getElementById('msg').addEventListener('keydown', e => { if (e.key === 'Enter') sendMsg(); });
+
+  drawDays();
+  load();
+  setInterval(load, 5000);
+</script>
+</body>
+</html>

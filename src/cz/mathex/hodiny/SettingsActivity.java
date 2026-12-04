@@ -22,8 +22,8 @@ import org.json.JSONArray;
  * Nastavení na celou obrazovku: vlevo sekce, vpravo jejich obsah. Ukládá se hned (bez tlačítka Uložit).
  */
 public class SettingsActivity extends BaseActivity {
-    private static final String[] SECTIONS = {"Look", "Alarm", "Spotify", "Weather", "Printer", "Light", "Microphone", "System"};
-    private static final int[] ICONS = {R.drawable.w_moon, R.drawable.ic_alarm, R.drawable.ic_music, R.drawable.w_partly, R.drawable.ic_printer, R.drawable.ic_bulb,
+    private static final String[] SECTIONS = {"Look", "Alarm", "Spotify", "Weather", "Calendar", "Light", "Microphone", "System"};
+    private static final int[] ICONS = {R.drawable.w_moon, R.drawable.ic_alarm, R.drawable.ic_music, R.drawable.w_partly, R.drawable.ic_calendar, R.drawable.ic_bulb,
             R.drawable.ic_music, R.drawable.ic_settings};
 
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -69,6 +69,7 @@ public class SettingsActivity extends BaseActivity {
     protected void onPause() {
         super.onPause();
         h.removeCallbacksAndMessages(null);
+        stopPreview.run();
         View f = getCurrentFocus();
         if (f != null) f.clearFocus(); // uložit rozepsané pole
     }
@@ -114,7 +115,7 @@ public class SettingsActivity extends BaseActivity {
             case 1: alarm(); break;
             case 2: spotify(); break;
             case 3: weather(); break;
-            case 4: printer(); break;
+            case 4: calendar(); break;
             case 5: light(); break;
             case 6: mic(); break;
             default: system(); break;
@@ -374,6 +375,7 @@ public class SettingsActivity extends BaseActivity {
         toggle("Colours follow the bulb", "standby_ambient", false, null);
         note("The standby background takes a tint from the bulb, and Lava, Bauhaus, Memphis and Pop art use its colour. When music plays, the album colour wins.");
         toggle("Standby in the album cover colour", "art_color", true, null);
+        toggle("Weather on standby", "standby_weather", true, null);
 
         heading("Home background");
         choices(PatternView.NAMES, sp.getInt("home_pattern", 0), new Pick() {
@@ -401,6 +403,49 @@ public class SettingsActivity extends BaseActivity {
     // ------------------------------------------------------------------ budík
     private void alarm() {
         final android.content.SharedPreferences sp = Prefs.get(this);
+        heading("Alarm sound");
+        final int[] fades = {0, 30, 60, 120};
+        int fs = 2;
+        for (int i = 0; i < fades.length; i++) if (fades[i] == sp.getInt("alarm_fade_sec", 60)) fs = i;
+        TextView fl = Ui.text(this, "Fade in", .034f, Ui.DIM);
+        fl.setPadding(0, px(.012f), 0, px(.01f));
+        content.addView(fl);
+        choices(new String[]{"Off", "30 s", "1 min", "2 min"}, fs, new Pick() {
+            public void pick(int i) {
+                sp.edit().putInt("alarm_fade_sec", fades[i]).apply();
+                render();
+            }
+        });
+        final int[] vols = {40, 60, 80, 100};
+        int vs = 2;
+        for (int i = 0; i < vols.length; i++) if (vols[i] == sp.getInt("alarm_volume", 80)) vs = i;
+        TextView vl = Ui.text(this, "Volume", .034f, Ui.DIM);
+        vl.setPadding(0, px(.025f), 0, px(.01f));
+        content.addView(vl);
+        choices(new String[]{"Quiet", "Medium", "Loud", "Max"}, vs, new Pick() {
+            public void pick(int i) {
+                sp.edit().putInt("alarm_volume", vols[i]).apply();
+                render();
+            }
+        });
+        TextView sl = Ui.text(this, "Sound (tap to hear it)", .034f, Ui.DIM);
+        sl.setPadding(0, px(.025f), 0, px(.01f));
+        content.addView(sl);
+        final String curSound = sp.getString("alarm_sound", "");
+        soundRow("System default", "", curSound);
+        try {
+            android.media.RingtoneManager rm = new android.media.RingtoneManager(this);
+            rm.setType(android.media.RingtoneManager.TYPE_ALARM);
+            android.database.Cursor c = rm.getCursor();
+            int n = 0;
+            while (c.moveToNext() && n < 40) {
+                soundRow(c.getString(android.media.RingtoneManager.TITLE_COLUMN_INDEX),
+                        rm.getRingtoneUri(c.getPosition()).toString(), curSound);
+                n++;
+            }
+        } catch (Exception ignored) {
+        }
+
         heading("After stopping the alarm");
         toggle("Play radio", "alarm_radio", false, new Runnable() {
             public void run() {
@@ -465,7 +510,7 @@ public class SettingsActivity extends BaseActivity {
 
     private void weather() {
         heading("Weather");
-        field("Location", Prefs.weatherName(this), "Prague", InputType.TYPE_CLASS_TEXT, new Saver() {
+        field("Location", Prefs.weatherName(this), "Makarska", InputType.TYPE_CLASS_TEXT, new Saver() {
             public void save(String v) {
                 if (v.length() == 0) return;
                 Prefs.get(SettingsActivity.this).edit().putString("w_name", v).putString("w_query", v)
@@ -473,6 +518,67 @@ public class SettingsActivity extends BaseActivity {
             }
         });
         note("Town, city or \"lat,lon\" coordinates (e.g. 43.297,17.017). Data from wttr.in, refreshed every 15 min.");
+    }
+
+    private android.media.MediaPlayer preview;
+    private final Runnable stopPreview = new Runnable() {
+        public void run() {
+            if (preview != null) {
+                try {
+                    preview.stop();
+                } catch (Exception ignored) {
+                }
+                preview.release();
+                preview = null;
+            }
+        }
+    };
+
+    private void soundRow(String title, final String uri, String cur) {
+        boolean sel = uri.equals(cur);
+        TextView t = Ui.text(this, (sel ? "●  " : "○  ") + title, .04f, sel ? Ui.AMBER : Ui.INK);
+        t.setBackground(Ui.tile(this, Ui.TILE, .03f));
+        t.setPadding(px(.035f), px(.022f), px(.035f), px(.022f));
+        t.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                Prefs.get(SettingsActivity.this).edit().putString("alarm_sound", uri).apply();
+                h.removeCallbacks(stopPreview);
+                stopPreview.run();
+                try {
+                    android.net.Uri u = uri.length() > 0 ? android.net.Uri.parse(uri)
+                            : android.media.RingtoneManager.getActualDefaultRingtoneUri(SettingsActivity.this,
+                            android.media.RingtoneManager.TYPE_ALARM);
+                    if (u != null) {
+                        preview = new android.media.MediaPlayer();
+                        preview.setAudioAttributes(new android.media.AudioAttributes.Builder()
+                                .setUsage(android.media.AudioAttributes.USAGE_ALARM).build());
+                        preview.setDataSource(SettingsActivity.this, u);
+                        preview.prepare();
+                        preview.start();
+                        h.postDelayed(stopPreview, 4000);
+                    }
+                } catch (Exception ignored) {
+                }
+                render();
+            }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = px(.01f);
+        content.addView(t, lp);
+    }
+
+    private void calendar() {
+        heading("Calendar");
+        field("iCal link", Prefs.get(this).getString("cal_url", ""), "https://…/basic.ics", InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_VARIATION_URI, new Saver() {
+            public void save(String v) {
+                Prefs.get(SettingsActivity.this).edit().putString("cal_url", v).remove("cal_cache").remove("cal_ts").apply();
+            }
+        });
+        note("Google Calendar: calendar.google.com on a computer → ⚙ Settings → your calendar → \"Secret address in iCal format\". "
+                + "Easier to paste from the web panel on your phone. Swipe left on the home screen to see it.");
+        String addr = RemoteServer.address(this);
+        if (addr != null && RemoteServer.enabled(this)) note("Web panel: " + addr);
     }
 
     private void printer() {
@@ -617,7 +723,27 @@ public class SettingsActivity extends BaseActivity {
     }
 
     private void system() {
+        heading("Remote control");
+        toggle("Web control panel", "remote_on", true, new Runnable() {
+            public void run() {
+                RemoteServer.sync(SettingsActivity.this);
+                render();
+            }
+        });
+        if (RemoteServer.enabled(this)) {
+            String addr = RemoteServer.address(this);
+            note(addr != null ? "Open " + addr + " on your phone or PC (same Wi-Fi)." : "Connect the clock to Wi-Fi to use the panel.");
+        }
+        note("Anyone on your Wi-Fi can open the panel.");
+
         heading("System");
+        field("Update source (GitHub owner/repo)", Updater.repo(this), "e.g. leon/g04x-launcher",
+                InputType.TYPE_CLASS_TEXT, new Saver() {
+            public void save(String v) {
+                Prefs.get(SettingsActivity.this).edit().putString("update_repo", v.trim()).apply();
+            }
+        });
+        note("New versions are taken from that repo's latest GitHub release. The APK must be signed with the same key.");
         action("⟳  Check for updates", Ui.AMBER, new Runnable() {
             public void run() {
                 Updater.check(SettingsActivity.this);

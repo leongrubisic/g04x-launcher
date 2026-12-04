@@ -66,7 +66,7 @@ final class Alarms {
                 a.minute = o.getInt("m");
                 a.days = o.optInt("d", 0);
                 a.on = o.optBoolean("on", true);
-                a.print = o.optBoolean("p", false);
+                a.print = false; // printer removed
                 out.add(a);
             }
         } catch (Exception ignored) {

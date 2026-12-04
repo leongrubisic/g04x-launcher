@@ -139,6 +139,8 @@ public class MainActivity extends Activity {
         Ui.loadFonts(this);
         getWindow().getDecorView().setBackgroundColor(Ui.BG);
         FrameLayout root = new FrameLayout(this);
+        rootView = root;
+        current = new java.lang.ref.WeakReference<>(this);
         builtGen = Ui.paletteGen;
         pattern = new PatternView(this);
         pattern.setKind(Prefs.get(this).getInt("home_pattern", 0));
@@ -146,7 +148,18 @@ public class MainActivity extends Activity {
 
         LinearLayout main = Ui.box(this, true);
         main.setPadding(px(.0625f), px(.054f), px(.0625f), px(.05f));
-        root.addView(main, new FrameLayout.LayoutParams(-1, -1));
+        pages = new HomePages(this);
+        pager = new HomePager(this);
+        pager.setListener(new HomePager.Listener() {
+            public void onPage(int page) {
+                lastTouch = System.currentTimeMillis();
+                Sounds.play(MainActivity.this, Sounds.TAP);
+            }
+        });
+        pager.addView(main);
+        pager.addView(pages.calendarPage());
+        pager.addView(pages.weatherPage());
+        root.addView(pager, new FrameLayout.LayoutParams(-1, -1));
 
         // --- horní řádek: hodiny vlevo, počasí vpravo
         LinearLayout topRow = Ui.box(this, false);
@@ -338,11 +351,6 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
-        dockTile(dock, R.drawable.ic_printer, Ui.INK, new Runnable() {
-            public void run() {
-                startActivity(new Intent(MainActivity.this, PrinterActivity.class));
-            }
-        });
         dockTile(dock, R.drawable.ic_grid, Ui.INK, new Runnable() {
             public void run() {
                 startActivity(new Intent(MainActivity.this, AppsActivity.class));
@@ -477,6 +485,20 @@ public class MainActivity extends Activity {
         sbFace = new StandbyFace(this);
         sbFace.setStyle(StandbyFace.resolve(this));
         standby.addView(sbFace, new FrameLayout.LayoutParams(-1, -1));
+
+        // current weather in the top-right corner of standby
+        sbWeather = Ui.box(this, false);
+        sbWeather.setGravity(Gravity.CENTER_VERTICAL);
+        sbWeatherIcon = Ui.icon(this, R.drawable.w_sun, Ui.DIM, .07f);
+        sbWeather.addView(sbWeatherIcon);
+        sbWeatherTemp = Ui.text(this, "", .06f, Ui.DIM);
+        sbWeatherTemp.setTypeface(Ui.display());
+        sbWeather.addView(sbWeatherTemp, Ui.left(this, .015f));
+        FrameLayout.LayoutParams wl = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+        wl.topMargin = px(.04f);
+        wl.rightMargin = px(.05f);
+        standby.addView(sbWeather, wl);
+        sbWeather.setVisibility(View.GONE);
 
         // když něco hraje: hlavní prvek je přehrávání (obrázek + název + velká tlačítka), čas a budík malé nahoře
         sbMedia = Ui.box(this, false);
@@ -626,6 +648,7 @@ public class MainActivity extends Activity {
         Ui.immersive(this);
         lastTouch = System.currentTimeMillis();
         if (System.currentTimeMillis() - Prefs.get(this).getLong("weather_ts", 0) > WEATHER_EVERY) loadWeather();
+        pages.maybeLoadCalendar();
     }
 
     @Override
@@ -657,6 +680,98 @@ public class MainActivity extends Activity {
         super.onNewIntent(i);
         // z vedlejší obrazovky po 30 s nečinnosti rovnou do standby, jinak tlačítko Domů = plocha
         setStandby(i != null && i.getBooleanExtra("standby", false));
+    }
+
+    // ================================================================== web control panel hooks
+    interface Remote {
+        void run(MainActivity a);
+    }
+
+    private static volatile java.lang.ref.WeakReference<MainActivity> current;
+    private static final Handler REMOTE_UI = new Handler(android.os.Looper.getMainLooper());
+    private FrameLayout rootView;
+    private HomePager pager;
+    private HomePages pages;
+    private int sbWeatherCode = -1;
+    private LinearLayout sbWeather;
+    private ImageView sbWeatherIcon;
+    private TextView sbWeatherTemp;
+    private String sbWeatherText;
+    private TextView remoteMsg;
+    private final Runnable hideRemoteMsg = new Runnable() {
+        public void run() {
+            if (remoteMsg != null) remoteMsg.setVisibility(View.GONE);
+        }
+    };
+
+    /** Runs on the UI thread with the live home screen, if there is one. */
+    static void remote(final Remote r) {
+        REMOTE_UI.post(new Runnable() {
+            public void run() {
+                MainActivity a = current != null ? current.get() : null;
+                if (a != null && !a.isDestroyed()) r.run(a);
+            }
+        });
+    }
+
+    void showRemoteMessage(String text, int seconds) {
+        if (text == null || text.trim().length() == 0) {
+            hideRemoteMsg.run();
+            return;
+        }
+        if (remoteMsg == null) {
+            remoteMsg = Ui.text(this, "", .1f, Ui.INK);
+            remoteMsg.setTypeface(Ui.medium());
+            remoteMsg.setGravity(Gravity.CENTER);
+            remoteMsg.setBackgroundColor(Ui.BG);
+            remoteMsg.setPadding(px(.06f), px(.04f), px(.06f), px(.04f));
+            remoteMsg.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    hideRemoteMsg.run();
+                }
+            });
+            rootView.addView(remoteMsg, new FrameLayout.LayoutParams(-1, -1));
+        }
+        String t = text.trim();
+        remoteMsg.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
+                Ui.base(this) * (t.length() < 20 ? .16f : t.length() < 60 ? .1f : .07f));
+        remoteMsg.setText(t);
+        remoteMsg.setVisibility(View.VISIBLE);
+        remoteMsg.bringToFront();
+        lastTouch = System.currentTimeMillis();
+        h.removeCallbacks(hideRemoteMsg);
+        h.postDelayed(hideRemoteMsg, seconds * 1000L);
+        Sounds.play(this, Sounds.WAKE);
+    }
+
+    void remoteStandby(boolean on) {
+        lastTouch = System.currentTimeMillis();
+        setStandby(on);
+    }
+
+    /** Weather corner on standby: hidden while music shows, dimmer in a dark room. */
+    private void updateSbWeather() {
+        if (sbWeather == null) return;
+        boolean show = sbWeatherText != null && mc == null && Prefs.get(this).getBoolean("standby_weather", true);
+        sbWeather.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (!show) return;
+        int hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        int col = isDark() ? Ui.FAINT : Ui.SOFT;
+        sbWeatherIcon.setImageResource(weatherIcon(sbWeatherCode, hr >= 7 && hr < 19));
+        Ui.tint(sbWeatherIcon, col);
+        sbWeatherTemp.setText(sbWeatherText);
+        sbWeatherTemp.setTextColor(col);
+    }
+
+    void calendarChanged() {
+        loadToday(true);
+    }
+
+    void remoteRefresh() {
+        updateAlarm();
+        pages.maybeLoadCalendar();
+        loadToday(true);
+        if (Prefs.get(this).getLong("weather_ts", 0) == 0) loadWeather(); // location changed
     }
 
     @Override
@@ -735,6 +850,9 @@ public class MainActivity extends Activity {
                     shiftStandby();
                 }
                 if (c.get(Calendar.HOUR_OF_DAY) == 0 && c.get(Calendar.MINUTE) == 1) loadToday(true);
+                pages.tickCalendar();
+                pages.maybeLoadCalendar();
+                if (c.get(Calendar.MINUTE) % 5 == 0) loadToday(true); // next calendar event chip
             }
             if (now - Prefs.get(MainActivity.this).getLong("weather_ts", 0) > WEATHER_EVERY) loadWeather();
             if (!standbyOn && hasWindowFocus() && now - lastTouch > STANDBY_IDLE) setStandby(true);
@@ -761,6 +879,7 @@ public class MainActivity extends Activity {
     }
 
     private void setStandby(boolean on) {
+        if (on && pager != null && pager.page() != 0) pager.setPage(0, false);
         boolean was = standbyOn;
         standbyOn = on;
         standby.animate().cancel();
@@ -808,6 +927,7 @@ public class MainActivity extends Activity {
     /** Standby má vždy stejný vzhled (červený noční režim byl na přání vypnut). */
     private void styleStandby() {
         standbyBg();
+        updateSbWeather();
         sbFace.setStyle(StandbyFace.resolve(this)); // změna v nastavení / střídání
         updateAmbient();
         applyBrightness();
@@ -1053,10 +1173,20 @@ public class MainActivity extends Activity {
         try {
             JSONObject o = new JSONObject(js);
             JSONObject cur = o.getJSONArray("current_condition").getJSONObject(0);
+            try { // sunrise/sunset times follow the weather location
+                JSONObject area = o.getJSONArray("nearest_area").getJSONObject(0);
+                StandbyFace.setLocation(Double.parseDouble(area.getString("latitude")),
+                        Double.parseDouble(area.getString("longitude")));
+            } catch (Exception ignored) {
+            }
             int code = (int) num(cur, "weatherCode");
             int hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
             wIcon.setImageResource(weatherIcon(code, hr >= 7 && hr < 19));
             wTemp.setText(num(cur, "temp_C") + "°");
+            pages.showWeather(o);
+            sbWeatherCode = code;
+            sbWeatherText = num(cur, "temp_C") + "°";
+            updateSbWeather();
             String desc = val(cur, "weatherDesc");
             if (desc == null || desc.trim().length() == 0) desc = describe(code);
             wDesc.setText(Prefs.weatherName(this) + " · " + desc.trim().toLowerCase(CS));
@@ -1101,7 +1231,7 @@ public class MainActivity extends Activity {
     }
 
     /** Kódy počasí World Weather Online (používá je wttr.in) → ikony. */
-    private static int weatherIcon(int c, boolean day) {
+    static int weatherIcon(int c, boolean day) {
         switch (c) {
             case 113: return day ? R.drawable.w_sun : R.drawable.w_moon;
             case 116: return day ? R.drawable.w_partly : R.drawable.w_cloud;
@@ -1260,6 +1390,7 @@ public class MainActivity extends Activity {
         dock.setLayoutParams(dl);
         // standby: když něco hraje, je hlavní prvek přehrávání; jinak velký čas uprostřed
         sbFace.setVisibility(mc != null ? View.GONE : View.VISIBLE);
+        updateSbWeather();
         sbClock.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Ui.base(this) * .58f);
         if (mc == null) {
             showArt(null);
@@ -1580,7 +1711,7 @@ public class MainActivity extends Activity {
         a.minute = c.get(Calendar.MINUTE);
         a.days = 0;
         a.on = true;
-        a.print = Prefs.get(this).getBoolean("last_print", true);
+        a.print = false;
         list.add(a);
         Alarms.save(this, list);
         Alarms.schedule(this);
@@ -1659,88 +1790,15 @@ public class MainActivity extends Activity {
     }
 
     // ================================================================== svátek a narozeniny
-    private boolean todayLoading;
 
-    /** Z thermoprint-serveru (GET /api/today), jinak aspoň svátek ze svatky.adresa.info. Cache na den. */
+    /** Croatian public holidays, computed locally (no network). */
     private void loadToday(boolean force) {
-        final String day = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new java.util.Date());
-        String cached = Prefs.get(this).getString("today2_" + day, null);
-        if (cached != null && !force) {
-            showToday(cached);
-            return;
-        }
-        if (todayLoading) return;
-        todayLoading = true;
-        new Thread(new Runnable() {
-            public void run() {
-                JSONObject res = null;
-                String token = Prefs.apiToken(MainActivity.this);
-                if (token.length() > 0) {
-                    try {
-                        java.net.HttpURLConnection con = (java.net.HttpURLConnection)
-                                new java.net.URL(Prefs.printerBase(MainActivity.this) + "/api/today").openConnection();
-                        con.setConnectTimeout(6000);
-                        con.setReadTimeout(15000);
-                        con.setRequestProperty("Authorization", "Bearer " + token);
-                        if (con.getResponseCode() == 200) {
-                            java.io.InputStream in = con.getInputStream();
-                            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-                            byte[] buf = new byte[4096];
-                            int n;
-                            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-                            res = new JSONObject(out.toString("UTF-8"));
-                        }
-                        con.disconnect();
-                    } catch (Exception ignored) {
-                    }
-                }
-                if (false && res == null) { // server bez /api/today nebo nedostupný → jen svátek
-                    try {
-                        JSONArray j = new JSONArray(Prefs.http("https://svatky.adresa.info/json?date="
-                                + new SimpleDateFormat("ddMM", Locale.US).format(new java.util.Date())));
-                        StringBuilder sb = new StringBuilder();
-                        for (int i = 0; i < j.length(); i++) {
-                            String nm = j.getJSONObject(i).optString("name");
-                            if (nm.length() > 0) sb.append(sb.length() > 0 ? ", " : "").append(nm);
-                        }
-                        res = new JSONObject().put("nameday", sb.toString());
-                    } catch (Exception ignored) {
-                    }
-                }
-                final JSONObject r = res;
-                runOnUiThread(new Runnable() {
-                    public void run() {
-                        todayLoading = false;
-                        if (r == null) return; // zkusí se při dalším startu
-                        Prefs.get(MainActivity.this).edit().putString("today2_" + day, r.toString()).apply();
-                        showToday(r.toString());
-                    }
-                });
-            }
-        }).start();
-    }
-
-    /** Štítky pod hodinami: svátek, narozeniny (dnes – pozítří), případně státní svátek. */
-    private void showToday(String js) {
         chips.removeAllViews();
-        try {
-            JSONObject o = new JSONObject(js);
-            String nd = o.optString("nameday", "");
-            if (nd.length() > 0 && !"null".equals(nd)) addChip(R.drawable.ic_nameday, Ui.TEAL, "name day: " + nd);
-            JSONArray b = o.optJSONArray("birthdays");
-            for (int i = 0; b != null && i < b.length() && chips.getChildCount() < 3; i++) {
-                JSONObject x = b.optJSONObject(i);
-                int in = x.optInt("in_days", 99);
-                if (in > 2) continue;
-                String when = in == 0 ? "today" : in == 1 ? "tomorrow" : "in 2 days";
-                String age = x.isNull("age") ? "" : " (" + x.optInt("age") + ")";
-                addChip(R.drawable.ic_cake, Ui.AMBER, when + " " + x.optString("name") + age);
-            }
-            JSONArray hol = o.optJSONArray("holidays");
-            if (hol != null && hol.length() > 0 && chips.getChildCount() < 2) {
-                addChip(R.drawable.ic_nameday, Ui.AMBER, hol.optString(0));
-            }
-        } catch (Exception ignored) {
+        String next = pages != null ? pages.nextToday() : null;
+        if (next != null) addChip(R.drawable.ic_calendar, Ui.TEAL, next);
+        for (String h : Holidays.upcoming(Calendar.getInstance())) {
+            if (chips.getChildCount() >= 2) break;
+            addChip(R.drawable.ic_nameday, Ui.AMBER, h);
         }
         chips.setVisibility(chips.getChildCount() > 0 ? View.VISIBLE : View.GONE);
     }
