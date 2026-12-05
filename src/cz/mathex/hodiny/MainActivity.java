@@ -699,6 +699,7 @@ public class MainActivity extends Activity {
     private HomePager pager;
     private HomePages pages;
     private int sbWeatherCode = -1;
+    private boolean sbWeatherDay = true;
     private LinearLayout sbWeather;
     private ImageView sbWeatherIcon;
     private TextView sbWeatherTemp;
@@ -763,7 +764,7 @@ public class MainActivity extends Activity {
         if (!show) return;
         int hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
         int col = isDark() ? Ui.FAINT : Ui.SOFT;
-        sbWeatherIcon.setImageResource(weatherIcon(sbWeatherCode, hr >= 7 && hr < 19));
+        sbWeatherIcon.setImageResource(Weather.icon(sbWeatherCode, sbWeatherDay && hr >= 6 && hr < 19));
         Ui.tint(sbWeatherIcon, col);
         sbWeatherTemp.setText(sbWeatherText);
         sbWeatherTemp.setTextColor(col);
@@ -1150,14 +1151,11 @@ public class MainActivity extends Activity {
     private void loadWeather() {
         if (weatherLoading) return;
         weatherLoading = true;
-        final String q = Prefs.weatherQuery(this);
         new Thread(new Runnable() {
             public void run() {
                 String js = null;
                 try {
-                    js = Prefs.http("https://wttr.in/" + java.net.URLEncoder.encode(q, "UTF-8").replace("+", "%20")
-                            + "?format=j1&lang=en");
-                    new JSONObject(js).getJSONArray("current_condition"); // validace
+                    js = Weather.fetch(MainActivity.this).toString();
                 } catch (Exception e) {
                     js = null;
                 }
@@ -1167,12 +1165,12 @@ public class MainActivity extends Activity {
                         weatherLoading = false;
                         long now = System.currentTimeMillis();
                         if (result != null) {
-                            Prefs.get(MainActivity.this).edit().putString("weather_wttr", result).putLong("weather_ts", now).apply();
+                            Prefs.get(MainActivity.this).edit().putString("wx_model", result).putLong("weather_ts", now).apply();
                             showWeather(result);
                         } else {
-                            // zkusit znovu za 2 minuty
+                            // try again in 2 minutes
                             Prefs.get(MainActivity.this).edit().putLong("weather_ts", now - WEATHER_EVERY + 120000).apply();
-                            String cached = Prefs.get(MainActivity.this).getString("weather_wttr", null);
+                            String cached = Prefs.get(MainActivity.this).getString("wx_model", null);
                             if (cached == null) wDesc.setText("weather unavailable");
                             else showWeather(cached);
                         }
@@ -1183,85 +1181,52 @@ public class MainActivity extends Activity {
     }
 
     private void showCachedWeather() {
-        Prefs.get(this).edit().remove("weather").apply(); // stará data z Open-Meteo (verze 1.0)
-        String js = Prefs.get(this).getString("weather_wttr", null);
+        Prefs.get(this).edit().remove("weather").remove("weather_wttr").remove("om_cache").apply(); // older formats
+        String js = Prefs.get(this).getString("wx_model", null);
         if (js != null) showWeather(js);
         else Prefs.get(this).edit().putLong("weather_ts", 0).apply();
     }
 
-    private static String val(JSONObject o, String key) {
-        JSONArray a = o.optJSONArray(key);
-        if (a == null || a.length() == 0) return null;
-        JSONObject v = a.optJSONObject(0);
-        return v != null ? v.optString("value", null) : null;
-    }
-
-    private static long num(JSONObject o, String key) {
-        try {
-            return Math.round(Double.parseDouble(o.getString(key)));
-        } catch (Exception e) {
-            return 0;
-        }
+    private static String deg(double t) {
+        return Math.round(t) + "°";
     }
 
     private void showWeather(String js) {
         try {
-            JSONObject o = new JSONObject(js);
-            JSONObject cur = o.getJSONArray("current_condition").getJSONObject(0);
-            try { // sunrise/sunset times follow the weather location
-                JSONObject area = o.getJSONArray("nearest_area").getJSONObject(0);
-                StandbyFace.setLocation(Double.parseDouble(area.getString("latitude")),
-                        Double.parseDouble(area.getString("longitude")));
-            } catch (Exception ignored) {
-            }
-            int code = (int) num(cur, "weatherCode");
-            int hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-            wIcon.setImageResource(weatherIcon(code, hr >= 7 && hr < 19));
-            wTemp.setText(num(cur, "temp_C") + "°");
-            pages.showWeather(o);
-            sbWeatherCode = code;
-            sbWeatherText = num(cur, "temp_C") + "°";
+            JSONObject m = new JSONObject(js);
+            StandbyFace.setLocation(m.getDouble("lat"), m.getDouble("lon"));
+            int cat = m.getInt("cat");
+            boolean day = m.optBoolean("day", true);
+            wIcon.setImageResource(Weather.icon(cat, day));
+            wTemp.setText(deg(m.getDouble("temp")));
+            sbWeatherCode = cat;
+            sbWeatherDay = day;
+            sbWeatherText = deg(m.getDouble("temp"));
             updateSbWeather();
-            String desc = val(cur, "weatherDesc");
-            if (desc == null || desc.trim().length() == 0) desc = describe(code);
-            wDesc.setText(Prefs.weatherName(this) + " · " + desc.trim().toLowerCase(CS));
+            wDesc.setText(m.optString("place") + " · " + m.optString("desc"));
+            String range = m.has("hi") ? "↑ " + deg(m.getDouble("hi")) + "   ↓ " + deg(m.getDouble("lo")) : "";
+            String rain = m.optString("rain");
+            if (rain.length() > 0) range += (range.length() > 0 ? "   ·   " : "") + rain;
+            wRange.setText(range);
 
-            JSONArray days = o.getJSONArray("weather");
-            JSONObject today = days.getJSONObject(0);
-            JSONArray hourly = today.getJSONArray("hourly");
-            int rain = 0;
-            for (int i = 0; i < hourly.length(); i++) {
-                JSONObject h = hourly.getJSONObject(i);
-                if (Integer.parseInt(h.getString("time")) / 100 + 3 > hr) rain = Math.max(rain, (int) num(h, "chanceofrain"));
-            }
-            wRange.setText("↑ " + num(today, "maxtempC") + "°   ↓ " + num(today, "mintempC") + "°"
-                    + (rain >= 20 ? "   ·   rain " + rain + " %" : ""));
-
-            // další 4 tříhodinové úseky (wttr má hodnoty po 3 h), i přes půlnoc
             hours.removeAllViews();
-            int shown = 0;
-            for (int d = 0; d < days.length() && shown < 4; d++) {
-                JSONArray hs = days.getJSONObject(d).getJSONArray("hourly");
-                for (int i = 0; i < hs.length() && shown < 4; i++) {
-                    JSONObject h = hs.getJSONObject(i);
-                    int at = Integer.parseInt(h.getString("time")) / 100;
-                    if (d == 0 && at <= hr) continue;
-                    LinearLayout col = Ui.box(this, true);
-                    col.setGravity(Gravity.CENTER_HORIZONTAL);
-                    col.addView(Ui.text(this, at + "h", .031f, Ui.DIM));
-                    ImageView ic = Ui.icon(this, weatherIcon((int) num(h, "weatherCode"), at >= 7 && at < 19), Ui.SOFT, .052f);
-                    LinearLayout.LayoutParams il = (LinearLayout.LayoutParams) ic.getLayoutParams();
-                    il.topMargin = il.bottomMargin = px(.012f);
-                    col.addView(ic);
-                    TextView t = Ui.text(this, num(h, "tempC") + "°", .036f, Ui.INK);
-                    col.addView(t);
-                    hours.addView(col, Ui.lp(0, -2, 1f));
-                    shown++;
-                }
+            JSONArray hs = m.optJSONArray("hours");
+            for (int i = 0; hs != null && i < hs.length() && i < 4; i++) {
+                JSONObject h = hs.getJSONObject(i);
+                LinearLayout col = Ui.box(this, true);
+                col.setGravity(Gravity.CENTER_HORIZONTAL);
+                col.addView(Ui.text(this, h.getInt("h") + "h", .031f, Ui.DIM));
+                ImageView ic = Ui.icon(this, Weather.icon(h.getInt("cat"), h.optBoolean("day", true)), Ui.SOFT, .052f);
+                LinearLayout.LayoutParams il = (LinearLayout.LayoutParams) ic.getLayoutParams();
+                il.topMargin = il.bottomMargin = px(.012f);
+                col.addView(ic);
+                col.addView(Ui.text(this, deg(h.getDouble("t")), .036f, Ui.INK));
+                hours.addView(col, Ui.lp(0, -2, 1f));
             }
+            pages.showWeather(m);
         } catch (Exception e) {
             wDesc.setText("weather: data error, tap to refresh");
-            Prefs.get(this).edit().remove("weather_wttr").putLong("weather_ts", 0).apply();
+            Prefs.get(this).edit().remove("wx_model").putLong("weather_ts", 0).apply();
         }
     }
 

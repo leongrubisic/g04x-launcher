@@ -251,7 +251,7 @@ final class Prefs {
                         String c = city.getText().toString().trim();
                         if (c.length() > 0 && !c.equals(weatherName(a))) {
                             get(a).edit().putString("w_name", c).putString("w_query", c)
-                                    .putLong("weather_ts", 0).remove("weather_wttr").apply();
+                                    .putLong("weather_ts", 0).apply();
                         }
                         if (done != null) done.run();
                     }

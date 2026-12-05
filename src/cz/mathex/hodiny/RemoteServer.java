@@ -287,7 +287,12 @@ final class RemoteServer {
                 android.content.SharedPreferences.Editor e = Prefs.get(c).edit();
                 if (p.containsKey("weather") && p.get("weather").trim().length() > 0) {
                     String w = p.get("weather").trim();
-                    e.putString("w_name", w).putString("w_query", w).putLong("weather_ts", 0).remove("weather_wttr");
+                    e.putString("w_name", w).putString("w_query", w).putLong("weather_ts", 0);
+                }
+                if (p.containsKey("source")) {
+                    for (String k : Weather.SOURCES) {
+                        if (k.equals(p.get("source"))) e.putString("weather_src", k).putLong("weather_ts", 0);
+                    }
                 }
                 if (p.containsKey("calendar")) e.putString("cal_url", p.get("calendar").trim()).remove("cal_cache").remove("cal_ts");
                 if (p.containsKey("repo")) e.putString("update_repo", p.get("repo").trim());
@@ -326,6 +331,7 @@ final class RemoteServer {
         o.put("volume", Math.round(100f * am.getStreamVolume(AudioManager.STREAM_MUSIC)
                 / Math.max(1, am.getStreamMaxVolume(AudioManager.STREAM_MUSIC))));
         o.put("weather", Prefs.weatherName(c));
+        o.put("source", Weather.source(c));
         o.put("calendar", Prefs.get(c).getString("cal_url", ""));
         o.put("repo", Updater.repo(c));
         o.put("light", Yeelight.configured(c));

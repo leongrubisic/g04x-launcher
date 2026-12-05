@@ -530,15 +530,28 @@ public class SettingsActivity extends BaseActivity {
     }
 
     private void weather() {
+        final android.content.SharedPreferences sp = Prefs.get(this);
         heading("Weather");
         field("Location", Prefs.weatherName(this), "Makarska", InputType.TYPE_CLASS_TEXT, new Saver() {
             public void save(String v) {
                 if (v.length() == 0) return;
-                Prefs.get(SettingsActivity.this).edit().putString("w_name", v).putString("w_query", v)
-                        .putLong("weather_ts", 0).remove("weather_wttr").apply();
+                sp.edit().putString("w_name", v).putString("w_query", v).putLong("weather_ts", 0).apply();
             }
         });
-        note("Town, city or \"lat,lon\" coordinates (e.g. 43.297,17.017). Data from wttr.in, refreshed every 15 min.");
+        note("Town, city or \"lat,lon\" coordinates (e.g. 43.297,17.017). Refreshed every 15 min.");
+        heading("Weather source");
+        String src = Weather.source(this);
+        int sel = 0;
+        for (int i = 0; i < Weather.SOURCES.length; i++) if (Weather.SOURCES[i].equals(src)) sel = i;
+        choices(Weather.LABELS, sel, new Pick() {
+            public void pick(int i) {
+                sp.edit().putString("weather_src", Weather.SOURCES[i]).putLong("weather_ts", 0).apply();
+                render();
+            }
+        });
+        note("DHMZ: official Croatian service – current conditions from the nearest station (within 60 km) "
+                + "and its 7-day city forecast. Outside Croatia it falls back to Open-Meteo. "
+                + "Open-Meteo: 7 days, worldwide. wttr.in: 3 days, worldwide.");
     }
 
     private android.media.MediaPlayer preview;
