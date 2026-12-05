@@ -17,6 +17,12 @@ import java.util.Locale;
  * 1) čas na otočných kolečkách (hodiny, minuty), 2) jednou / opakovat ve dny + ranní tisk.
  */
 public class AlarmEditActivity extends BaseActivity {
+    /** Never jumps back to standby while you're changing things here. */
+    @Override
+    protected boolean keepAwake() {
+        return true;
+    }
+
     private int id = -1;
     private int days;
     private boolean print;

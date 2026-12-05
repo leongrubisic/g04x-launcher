@@ -22,6 +22,12 @@ import org.json.JSONArray;
  * Nastavení na celou obrazovku: vlevo sekce, vpravo jejich obsah. Ukládá se hned (bez tlačítka Uložit).
  */
 public class SettingsActivity extends BaseActivity {
+    /** Never jumps back to standby while you're changing things here. */
+    @Override
+    protected boolean keepAwake() {
+        return true;
+    }
+
     private static final String[] SECTIONS = {"Look", "Alarm", "Spotify", "Weather", "Calendar", "Voice", "Microphone", "System"};
     private static final int[] ICONS = {R.drawable.w_moon, R.drawable.ic_alarm, R.drawable.ic_music, R.drawable.w_partly, R.drawable.ic_calendar,
             R.drawable.ic_mic, R.drawable.ic_music, R.drawable.ic_settings};

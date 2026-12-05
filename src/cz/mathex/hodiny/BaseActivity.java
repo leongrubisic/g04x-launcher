@@ -11,7 +11,7 @@ import android.view.MotionEvent;
  * celá obrazovka bez lišt a po 30 s bez dotyku návrat na plochu rovnou do standby.
  */
 public abstract class BaseActivity extends Activity {
-    static final long IDLE_MS = 30 * 1000L;
+    static final long IDLE_MS = 60 * 1000L; // at least this long, even with a shorter standby setting
 
     private final Handler idle = new Handler(Looper.getMainLooper());
     private long lastTouch;
@@ -26,7 +26,9 @@ public abstract class BaseActivity extends Activity {
 
     private final Runnable check = new Runnable() {
         public void run() {
-            long left = lastTouch + IDLE_MS - System.currentTimeMillis();
+            long idleFor = idleMs();
+            if (idleFor <= 0) return; // "Never" in Settings → Look → Standby starts after
+            long left = lastTouch + idleFor - System.currentTimeMillis();
             // otevřený dialog nebo klávesnice → nečekat
             if (left <= 0 && hasWindowFocus()) {
                 goStandby();
@@ -35,6 +37,13 @@ public abstract class BaseActivity extends Activity {
             idle.postDelayed(this, Math.max(1000, left));
         }
     };
+
+    /** Follows Settings → Look → "Standby starts after" (min. 1 minute here), 0 = never. */
+    private long idleMs() {
+        int sec = Prefs.get(this).getInt("standby_idle_sec", 15);
+        if (sec <= 0) return 0;
+        return Math.max(IDLE_MS, sec * 1000L);
+    }
 
     /** Vypnout automatický návrat (např. když něco běží). */
     protected boolean keepAwake() {
