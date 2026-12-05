@@ -213,9 +213,14 @@ final class HomePages {
                 box.setGravity(Gravity.CENTER_HORIZONTAL);
                 box.setPadding(0, px(.006f), 0, px(.004f));
                 if (ds == selDay) box.setBackground(Ui.round(Ui.TILE_PRESSED, px(.025f)));
+                boolean holiday = Holidays.name(cell) != null;
                 TextView num = Ui.text(a, String.valueOf(cell.get(Calendar.DAY_OF_MONTH)), .036f,
-                        ds == today ? Ui.AMBER : inMonth ? (d >= 5 ? Ui.SOFT : Ui.INK) : Ui.FAINT);
-                if (ds == today) num.setTypeface(Ui.medium());
+                        ds == today ? Ui.AMBER : !inMonth ? Ui.FAINT : holiday ? HOLIDAY : d >= 5 ? Ui.SOFT : Ui.INK);
+                if (ds == today || (holiday && inMonth)) num.setTypeface(Ui.medium());
+                if (holiday && inMonth && ds != selDay) {
+                    // public holiday: a soft red tile behind the day
+                    box.setBackground(Ui.round(0x33E0695A, px(.025f)));
+                }
                 box.addView(num);
                 List<CalendarFeed.Event> on = eventsOn(ds);
                 LinearLayout dots = Ui.box(a, false);
@@ -260,7 +265,7 @@ final class HomePages {
         panel.addView(ph);
         panel.addView(Ui.text(a, new SimpleDateFormat("d MMMM yyyy", Locale.ENGLISH).format(sel.getTime()), .03f, Ui.DIM));
         String hol = Holidays.name(sel);
-        if (hol != null) panel.addView(Ui.text(a, "🇭🇷 " + hol, .03f, Ui.TEAL), Ui.top(a, .006f));
+        if (hol != null) panel.addView(Ui.text(a, "🇭🇷 " + hol + " · public holiday", .03f, HOLIDAY), Ui.top(a, .006f));
         ScrollView sv = new ScrollView(a);
         sv.setVerticalScrollBarEnabled(false);
         sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -333,8 +338,12 @@ final class HomePages {
         return out;
     }
 
+    /** Public holidays in the month grid and list. */
+    static final int HOLIDAY = 0xFFE0695A;
+
     /** One colour per calendar. */
     static int calColor(int i) {
+        if (i < 0) return HOLIDAY;
         int[] c = {Ui.AMBER, Ui.TEAL, 0xFFE58FB4, 0xFFA99BF0, 0xFF9CCB6A, 0xFF7FB8E8};
         return c[Math.abs(i) % c.length];
     }
@@ -477,7 +486,33 @@ final class HomePages {
             message(error);
             return;
         }
-        if (events.isEmpty()) {
+        // calendar events plus Croatian public holidays
+        List<CalendarFeed.Event> list = new ArrayList<>(events);
+        Calendar hd = Calendar.getInstance();
+        hd.setTimeInMillis(startOfToday());
+        for (int i = 0; i < DAYS; i++) {
+            String name = Holidays.name(hd);
+            if (name != null) {
+                CalendarFeed.Event e = new CalendarFeed.Event();
+                e.start = hd.getTimeInMillis();
+                Calendar end = (Calendar) hd.clone();
+                end.add(Calendar.DAY_OF_YEAR, 1);
+                e.end = end.getTimeInMillis();
+                e.allDay = true;
+                e.title = "🇭🇷 " + name;
+                e.location = "public holiday";
+                e.cal = -1;
+                list.add(e);
+            }
+            hd.add(Calendar.DAY_OF_YEAR, 1);
+        }
+        java.util.Collections.sort(list, new java.util.Comparator<CalendarFeed.Event>() {
+            public int compare(CalendarFeed.Event x, CalendarFeed.Event y) {
+                if (x.allDay != y.allDay && CalendarFeed.sameDay(x.start, y.start)) return x.allDay ? -1 : 1;
+                return Long.compare(x.start, y.start);
+            }
+        });
+        if (list.isEmpty()) {
             message(calLoading ? "Loading…" : "Nothing in the next " + DAYS + " days.");
             return;
         }
@@ -486,7 +521,7 @@ final class HomePages {
         Calendar today = Calendar.getInstance();
         String lastDay = null;
         int shown = 0;
-        for (CalendarFeed.Event e : events) {
+        for (CalendarFeed.Event e : list) {
             if (shown >= 30) break;
             long dayStart = Math.max(e.start, startOfToday());
             String day = dayLabel(dayStart, today, dayFmt);
