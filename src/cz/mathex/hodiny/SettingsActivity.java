@@ -604,13 +604,38 @@ public class SettingsActivity extends BaseActivity {
     }
 
     private void calendar() {
-        heading("Calendar");
-        field("iCal link", Prefs.get(this).getString("cal_url", ""), "https://…/basic.ics", InputType.TYPE_CLASS_TEXT
-                | InputType.TYPE_TEXT_VARIATION_URI, new Saver() {
-            public void save(String v) {
-                Prefs.get(SettingsActivity.this).edit().putString("cal_url", v).remove("cal_cache").remove("cal_ts").apply();
+        heading("Calendars");
+        final java.util.List<String> urls = Prefs.calendarUrls(this);
+        for (int i = 0; i <= urls.size(); i++) {
+            final int idx = i;
+            boolean add = i == urls.size();
+            field(add ? (urls.isEmpty() ? "iCal link" : "Add another iCal link") : "Calendar " + (i + 1),
+                    add ? "" : urls.get(i), "https://…/basic.ics",
+                    InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI, new Saver() {
+                public void save(String v) {
+                    java.util.List<String> cur = Prefs.calendarUrls(SettingsActivity.this);
+                    if (idx < cur.size()) {
+                        if (v.trim().length() == 0) cur.remove(idx); // empty = remove
+                        else cur.set(idx, v.trim());
+                    } else if (v.trim().length() > 0) {
+                        cur.add(v.trim());
+                    } else {
+                        return;
+                    }
+                    Prefs.setCalendarUrls(SettingsActivity.this, cur);
+                    h.post(new Runnable() {
+                        public void run() {
+                            render();
+                        }
+                    });
+                }
+            });
+            if (!add) {
+                TextView dot = Ui.text(this, "●  shown in this colour", .03f, HomePages.calColor(i));
+                content.addView(dot);
             }
-        });
+        }
+        note("To remove a calendar, clear its link. Each calendar gets its own colour on the calendar page.");
         note("Google Calendar: calendar.google.com on a computer → ⚙ Settings → your calendar → \"Secret address in iCal format\". "
                 + "Easier to paste from the web panel on your phone. Swipe left on the home screen to see it.");
         String addr = RemoteServer.address(this);

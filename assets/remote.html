@@ -28,7 +28,11 @@
     flex: 1; min-width: 0; background: var(--tile2); color: var(--ink); border: 1px solid transparent;
     border-radius: 12px; padding: 12px 14px; font: inherit;
   }
-  input:focus, select:focus { outline: none; border-color: var(--amber); }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--amber); }
+  textarea {
+    flex: 1; min-width: 0; background: var(--tile2); color: var(--ink); border: 1px solid transparent;
+    border-radius: 12px; padding: 12px 14px; font: 14px/1.4 ui-monospace, monospace; resize: vertical;
+  }
   select {
     flex: 1; min-width: 0; background: var(--tile2); color: var(--ink); border: 1px solid transparent;
     border-radius: 12px; padding: 12px 14px; font: inherit; appearance: none;
@@ -125,8 +129,9 @@
       <option value="wttr">wttr.in</option>
     </select>
   </div>
-  <label class="field" for="calendar">Calendar iCal link (secret address)</label>
-  <div class="row"><input type="text" id="calendar" placeholder="https://calendar.google.com/…/basic.ics"><button onclick="saveSetting('calendar')">Save</button></div>
+  <label class="field" for="calendar">Calendar iCal links (secret addresses, one per line)</label>
+  <div class="row"><textarea id="calendar" rows="3" placeholder="https://calendar.google.com/…/basic.ics"></textarea></div>
+  <div class="row"><button onclick="saveSetting('calendar')">Save calendars</button></div>
   <label class="field" for="repo">Update source (GitHub owner/repo)</label>
   <div class="row"><input type="text" id="repo" placeholder="leon/g04x-launcher"><button onclick="saveSetting('repo')">Save</button></div>
 </section>
@@ -235,7 +240,7 @@
     }
   }
 
-  document.querySelectorAll('input[type=text]').forEach(i => {
+  document.querySelectorAll('input[type=text], textarea').forEach(i => {
     i.addEventListener('focus', () => editing = true);
     i.addEventListener('blur', () => setTimeout(() => editing = false, 500));
   });

@@ -294,7 +294,13 @@ final class RemoteServer {
                         if (k.equals(p.get("source"))) e.putString("weather_src", k).putLong("weather_ts", 0);
                     }
                 }
-                if (p.containsKey("calendar")) e.putString("cal_url", p.get("calendar").trim()).remove("cal_cache").remove("cal_ts");
+                if (p.containsKey("calendar")) {
+                    java.util.List<String> list = new java.util.ArrayList<>();
+                    for (String line : p.get("calendar").split("[\\r\\n]+")) if (line.trim().length() > 0) list.add(line.trim());
+                    e.apply();
+                    Prefs.setCalendarUrls(c, list);
+                    e = Prefs.get(c).edit();
+                }
                 if (p.containsKey("repo")) e.putString("update_repo", p.get("repo").trim());
                 e.apply();
                 refresh();
@@ -332,7 +338,7 @@ final class RemoteServer {
                 / Math.max(1, am.getStreamMaxVolume(AudioManager.STREAM_MUSIC))));
         o.put("weather", Prefs.weatherName(c));
         o.put("source", Weather.source(c));
-        o.put("calendar", Prefs.get(c).getString("cal_url", ""));
+        o.put("calendar", android.text.TextUtils.join("\n", Prefs.calendarUrls(c)));
         o.put("repo", Updater.repo(c));
         o.put("light", Yeelight.configured(c));
         return o;

@@ -17,6 +17,7 @@ final class CalendarFeed {
         long start, end;
         boolean allDay;
         String title = "", location = "";
+        int cal; // which calendar (index in the list), for its colour
     }
 
     private CalendarFeed() {

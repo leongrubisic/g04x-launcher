@@ -82,10 +82,16 @@ final class HomePages {
         return p;
     }
 
-    private String url() {
-        String u = sp().getString("cal_url", "").trim();
-        if (u.startsWith("webcal://")) u = "https://" + u.substring(9);
-        return u;
+    private List<String> urls() {
+        List<String> out = new ArrayList<>();
+        for (String u : Prefs.calendarUrls(a)) out.add(u.startsWith("webcal://") ? "https://" + u.substring(9) : u);
+        return out;
+    }
+
+    /** One colour per calendar. */
+    static int calColor(int i) {
+        int[] c = {Ui.AMBER, Ui.TEAL, 0xFFE58FB4, 0xFFA99BF0, 0xFF9CCB6A, 0xFF7FB8E8};
+        return c[Math.abs(i) % c.length];
     }
 
     void maybeLoadCalendar() {
@@ -93,8 +99,8 @@ final class HomePages {
     }
 
     void loadCalendar() {
-        final String u = url();
-        if (u.length() == 0) {
+        final List<String> us = urls();
+        if (us.isEmpty()) {
             events = new ArrayList<>();
             renderCalendar(null);
             return;
@@ -103,26 +109,44 @@ final class HomePages {
         calLoading = true;
         new Thread(new Runnable() {
             public void run() {
-                String err = null;
+                List<CalendarFeed.Event> all = new ArrayList<>();
+                List<String> failed = new ArrayList<>();
+                long from = startOfToday();
+                for (int i = 0; i < us.size(); i++) {
+                    try {
+                        String ics = Prefs.http(us.get(i));
+                        if (!ics.contains("BEGIN:VCALENDAR")) throw new Exception("not an iCal file");
+                        for (CalendarFeed.Event e : CalendarFeed.parse(ics, from, from + DAYS * 86400000L)) {
+                            e.cal = i;
+                            all.add(e);
+                        }
+                    } catch (Exception ex) {
+                        failed.add("calendar " + (i + 1) + " (" + ex.getMessage() + ")");
+                    }
+                }
+                java.util.Collections.sort(all, new java.util.Comparator<CalendarFeed.Event>() {
+                    public int compare(CalendarFeed.Event x, CalendarFeed.Event y) {
+                        if (x.allDay != y.allDay && CalendarFeed.sameDay(x.start, y.start)) return x.allDay ? -1 : 1;
+                        return Long.compare(x.start, y.start);
+                    }
+                });
                 JSONArray arr = new JSONArray();
                 try {
-                    String ics = Prefs.http(u);
-                    if (!ics.contains("BEGIN:VCALENDAR")) throw new Exception("not an iCal file");
-                    long from = startOfToday();
-                    for (CalendarFeed.Event e : CalendarFeed.parse(ics, from, from + DAYS * 86400000L)) {
-                        if (arr.length() >= 60) break;
+                    for (CalendarFeed.Event e : all) {
+                        if (arr.length() >= 80) break;
                         arr.put(new JSONObject().put("s", e.start).put("e", e.end).put("a", e.allDay)
-                                .put("t", e.title).put("l", e.location));
+                                .put("t", e.title).put("l", e.location).put("c", e.cal));
                     }
-                } catch (Exception ex) {
-                    err = "Couldn't load the calendar (" + ex.getMessage() + ")";
+                } catch (Exception ignored) {
                 }
-                final String error = err;
+                final boolean allFailed = failed.size() == us.size();
+                final String error = failed.isEmpty() ? null : "Couldn't load " + TextUtils.join(", ", failed);
                 final String cache = arr.toString();
                 h.post(new Runnable() {
                     public void run() {
                         calLoading = false;
-                        if (error == null) {
+                        calError = allFailed ? null : error;
+                        if (!allFailed) {
                             sp().edit().putString("cal_cache", cache).putLong("cal_ts", System.currentTimeMillis()).apply();
                             restoreCalendar();
                         } else {
@@ -135,6 +159,8 @@ final class HomePages {
             }
         }).start();
     }
+
+    private String calError; // some (not all) calendars failed
 
     private static long startOfToday() {
         Calendar c = Calendar.getInstance();
@@ -158,6 +184,7 @@ final class HomePages {
                 e.allDay = o.getBoolean("a");
                 e.title = o.optString("t");
                 e.location = o.optString("l");
+                e.cal = o.optInt("c", 0);
                 if (e.end > now) events.add(e);
             }
         } catch (Exception ignored) {
@@ -181,8 +208,9 @@ final class HomePages {
     private void renderCalendar(String error) {
         if (calList == null) return;
         calList.removeAllViews();
-        calSub.setText(new SimpleDateFormat("EEEE, MMMM d", Locale.ENGLISH).format(new Date()));
-        if (url().length() == 0) {
+        calSub.setText(new SimpleDateFormat("EEEE, MMMM d", Locale.ENGLISH).format(new Date())
+                + (calError != null ? "  ·  " + calError : ""));
+        if (urls().isEmpty()) {
             message("No calendar connected.\nPaste your calendar's secret iCal link in the web panel"
                     + (RemoteServer.address(a) != null ? " (" + RemoteServer.address(a) + ")" : "")
                     + " or Settings → Calendar.");
@@ -216,7 +244,12 @@ final class HomePages {
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setBackground(Ui.round(Ui.TILE, px(.035f)));
             row.setPadding(px(.035f), px(.022f), px(.035f), px(.022f));
-            TextView time = Ui.text(a, e.allDay ? "all day" : hm.format(new Date(e.start)), .04f, e.allDay ? Ui.TEAL : Ui.AMBER);
+            View dot = new View(a);
+            dot.setBackground(Ui.round(calColor(e.cal), px(.008f)));
+            LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(px(.012f), px(.05f));
+            dl.rightMargin = px(.025f);
+            row.addView(dot, dl);
+            TextView time = Ui.text(a, e.allDay ? "all day" : hm.format(new Date(e.start)), .04f, calColor(e.cal));
             time.setTypeface(Ui.medium());
             row.addView(time, new LinearLayout.LayoutParams(px(.17f), -2));
             LinearLayout txt = Ui.box(a, true);
@@ -379,6 +412,7 @@ final class HomePages {
             String today = in.format(new Date());
             JSONObject per = m.optJSONObject("byDay");
             int n = Math.min(7, days.length());
+            SimpleDateFormat dd = new SimpleDateFormat("d MMM", Locale.ENGLISH);
             for (int i = 0; i < n; i++) {
                 JSONObject d = days.getJSONObject(i);
                 final String date = d.getString("date");
@@ -386,21 +420,63 @@ final class HomePages {
                 LinearLayout col = Ui.box(a, true);
                 col.setGravity(Gravity.CENTER_HORIZONTAL);
                 col.setBackground(Ui.round(isToday ? Ui.TILE_PRESSED : Ui.TILE, px(.04f)));
-                col.setPadding(px(.006f), px(.022f), px(.006f), px(.018f));
+                col.setPadding(px(.006f), px(.016f), px(.006f), px(.014f));
                 TextView nm = Ui.text(a, isToday ? "Today" : dn.format(in.parse(date)), .034f, isToday ? Ui.AMBER : Ui.SOFT);
                 nm.setTypeface(Ui.medium());
                 nm.setSingleLine(true);
                 col.addView(nm);
-                col.addView(Ui.icon(a, Weather.icon(d.getInt("cat"), true), Ui.SOFT, n > 4 ? .075f : .1f), Ui.top(a, .015f));
-                TextView hi = Ui.text(a, Math.round(d.getDouble("max")) + "°", n > 4 ? .05f : .065f, Ui.INK);
+                col.addView(small(dd.format(in.parse(date)), Ui.DIM));
+                col.addView(Ui.icon(a, Weather.icon(d.getInt("cat"), true), Ui.SOFT, .068f), Ui.top(a, .01f));
+                LinearLayout temps = Ui.box(a, false);
+                temps.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+                TextView hi = Ui.text(a, Math.round(d.getDouble("max")) + "°", .05f, Ui.INK);
                 hi.setTypeface(Ui.display());
-                col.addView(hi, Ui.top(a, .012f));
-                col.addView(Ui.text(a, Math.round(d.getDouble("min")) + "°", .036f, Ui.DIM));
-                View gap = new View(a);
-                col.addView(gap, Ui.lp(-1, 0, 1f));
+                temps.addView(hi);
+                TextView lo = Ui.text(a, " " + Math.round(d.getDouble("min")) + "°", .034f, Ui.DIM);
+                temps.addView(lo);
+                col.addView(temps, Ui.top(a, .006f));
+                TextView desc = Ui.text(a, Weather.describe(d.getInt("cat")), .027f, Ui.SOFT);
+                desc.setGravity(Gravity.CENTER_HORIZONTAL);
+                desc.setMaxLines(2);
+                desc.setEllipsize(TextUtils.TruncateAt.END);
+                col.addView(desc, Ui.top(a, .004f));
+
+                // morning / afternoon / evening from the day's hourly forecast
+                JSONArray hs = per != null ? per.optJSONArray(date) : null;
+                LinearLayout parts = Ui.box(a, true);
+                parts.setGravity(Gravity.CENTER);
+                String[] labels = {"morn", "aft", "eve"};
+                int[] at = {8, 14, 20};
+                for (int k = 0; k < 3 && hs != null; k++) {
+                    JSONObject best = null;
+                    int bd = 99;
+                    for (int j = 0; j < hs.length(); j++) {
+                        JSONObject hh = hs.getJSONObject(j);
+                        int dist = Math.abs(hh.getInt("h") - at[k]);
+                        if (dist < bd) {
+                            bd = dist;
+                            best = hh;
+                        }
+                    }
+                    if (best == null || bd > 2) continue;
+                    LinearLayout row = Ui.box(a, false);
+                    row.setGravity(Gravity.CENTER_VERTICAL);
+                    TextView lb = Ui.text(a, labels[k], .025f, Ui.DIM);
+                    lb.setSingleLine(true);
+                    row.addView(lb, new LinearLayout.LayoutParams(px(.045f), -2));
+                    row.addView(Ui.icon(a, Weather.icon(best.getInt("cat"), best.optBoolean("day", true)), Ui.SOFT, .032f));
+                    TextView tv = Ui.text(a, " " + Math.round(best.getDouble("t")) + "°", .03f, Ui.INK);
+                    tv.setSingleLine(true);
+                    row.addView(tv);
+                    parts.addView(row, Ui.top(a, k == 0 ? 0 : .006f));
+                }
+                LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-1, 0, 1f);
+                pl.topMargin = px(.008f);
+                col.addView(parts, pl);
+
                 col.addView(small(d.optString("rain"), Ui.TEAL));
                 col.addView(small(shortWind(d.optString("wind")), Ui.DIM));
-                if (d.has("uv") && d.getLong("uv") >= 3) col.addView(small("UV " + d.getLong("uv"), Ui.AMBER));
+                col.addView(small(d.has("uv") ? "UV " + d.getLong("uv") : "", d.optLong("uv") >= 6 ? 0xFFE58F5A : Ui.AMBER));
                 if (per != null && per.has(date)) {
                     col.setOnClickListener(new View.OnClickListener() {
                         public void onClick(View v) {
@@ -466,7 +542,7 @@ final class HomePages {
     }
 
     private TextView small(String s, int color) {
-        TextView t = Ui.text(a, s.length() > 0 ? s : " ", .028f, color);
+        TextView t = Ui.text(a, s.length() > 0 ? s : " ", .026f, color);
         t.setSingleLine(true);
         t.setEllipsize(TextUtils.TruncateAt.END);
         t.setGravity(Gravity.CENTER_HORIZONTAL);

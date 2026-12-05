@@ -602,12 +602,14 @@ final class Weather {
         JSONArray time = d.getJSONArray("time"), code = d.getJSONArray("weather_code"), max = d.getJSONArray("temperature_2m_max"),
                 min = d.getJSONArray("temperature_2m_min"), rain = d.optJSONArray("precipitation_probability_max");
         JSONArray wmax = d.optJSONArray("wind_speed_10m_max"), wdir = d.optJSONArray("wind_direction_10m_dominant"),
-                uv = d.optJSONArray("uv_index_max");
+                uv = d.optJSONArray("uv_index_max"), psum = d.optJSONArray("precipitation_sum");
         JSONArray days = new JSONArray();
         for (int i = 0; i < time.length() && i < 7; i++) {
             int r = rain != null ? rain.optInt(i, 0) : 0;
+            String amount = psum != null ? mm(psum.optDouble(i, 0)) : "";
+            String rt = r >= 10 ? r + " %" + (amount.length() > 0 ? " · " + amount : "") : amount;
             JSONObject day = new JSONObject().put("date", time.getString(i)).put("max", max.optDouble(i)).put("min", min.optDouble(i))
-                    .put("cat", fromWmo(code.optInt(i))).put("rain", r >= 10 ? r + " %" : "");
+                    .put("cat", fromWmo(code.optInt(i))).put("rain", rt);
             if (wmax != null) day.put("wind", wind(compass(wdir != null ? wdir.optDouble(i) : Double.NaN), wmax.optDouble(i)));
             if (uv != null && !Double.isNaN(uv.optDouble(i))) day.put("uv", Math.round(uv.optDouble(i)));
             days.put(day);

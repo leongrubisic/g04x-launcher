@@ -27,6 +27,25 @@ final class Prefs {
     }
 
     /** Název místa zobrazený u počasí. */
+    /** iCal links, in order (older versions stored a single "cal_url"). */
+    static java.util.List<String> calendarUrls(Context c) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(get(c).getString("cal_urls", "[]"));
+            for (int i = 0; i < a.length(); i++) if (a.optString(i).trim().length() > 0) out.add(a.optString(i).trim());
+        } catch (Exception ignored) {
+        }
+        String old = get(c).getString("cal_url", "").trim();
+        if (out.isEmpty() && old.length() > 0) out.add(old);
+        return out;
+    }
+
+    static void setCalendarUrls(Context c, java.util.List<String> urls) {
+        org.json.JSONArray a = new org.json.JSONArray();
+        for (String u : urls) if (u != null && u.trim().length() > 0) a.put(u.trim());
+        get(c).edit().putString("cal_urls", a.toString()).remove("cal_url").remove("cal_cache").remove("cal_ts").apply();
+    }
+
     static String weatherName(Context c) {
         return get(c).getString("w_name", "Makarska");
     }
