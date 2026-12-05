@@ -65,7 +65,6 @@ public class MainActivity extends Activity {
     private TextView mTitle, mSub;
     private ImageView mArtIcon;
     private LinearLayout bPrev, bPlay, bNext, mediaCard, dock;
-    private android.widget.ImageView bulbIcon;
 
     // standby
     private FrameLayout standby;
@@ -349,17 +348,6 @@ public class MainActivity extends Activity {
                 startActivity(new Intent(MainActivity.this, RadioActivity.class));
             }
         }).getParent();
-        bulbIcon = dockTile(dock, R.drawable.ic_bulb, Ui.INK, new Runnable() {
-            public void run() {
-                toggleLight();
-            }
-        });
-        ((View) bulbIcon.getParent()).setOnLongClickListener(new View.OnLongClickListener() {
-            public boolean onLongClick(View v) {
-                startActivity(new Intent(MainActivity.this, LightActivity.class));
-                return true;
-            }
-        });
         dockTile(dock, R.drawable.ic_grid, Ui.INK, new Runnable() {
             public void run() {
                 startActivity(new Intent(MainActivity.this, AppsActivity.class));
@@ -434,39 +422,6 @@ public class MainActivity extends Activity {
         if (dock.getChildCount() > 0) p.leftMargin = px(.017f);
         dock.addView(t, p);
         return iv;
-    }
-
-    // ================================================================== světlo (Yeelight)
-    /** Krátký stisk 💡 = zapnout/vypnout, podržení = obrazovka světla. */
-    private void toggleLight() {
-        if (!Yeelight.configured(this)) {
-            startActivity(new Intent(this, LightActivity.class));
-            return;
-        }
-        Yeelight.toggle(this, new Yeelight.Done() {
-            public void done(boolean ok, org.json.JSONArray r) {
-                if (!ok) android.widget.Toast.makeText(MainActivity.this, "Bulb not responding", android.widget.Toast.LENGTH_SHORT).show();
-                h.postDelayed(new Runnable() {
-                    public void run() {
-                        updateBulb();
-                        lastAmbient = 0;
-                        updateAmbient();
-                    }
-                }, 500);
-            }
-        });
-    }
-
-    private void updateBulb() {
-        if (!Yeelight.configured(this)) {
-            Ui.tint(bulbIcon, Ui.DIM);
-            return;
-        }
-        Yeelight.state(this, new Yeelight.StateDone() {
-            public void done(Yeelight.State s) {
-                Ui.tint(bulbIcon, s == null ? Ui.DIM : s.on ? Ui.AMBER : Ui.INK);
-            }
-        });
     }
 
     private void buildStandby(FrameLayout root) {
@@ -613,7 +568,6 @@ public class MainActivity extends Activity {
         startSensors();
         startClap();
         loadToday(false);
-        updateBulb();
     }
 
     private VoiceListener voice;
@@ -652,10 +606,6 @@ public class MainActivity extends Activity {
         String claps = count == 2 ? "👏👏" : count == 3 ? "👏👏👏" : "👏×4";
         String msg = null;
         switch (action) {
-            case ClapActions.LIGHT:
-                if (Yeelight.configured(this)) toggleLight();
-                msg = Yeelight.configured(this) ? "light" : "light (no bulb set up)";
-                break;
             case ClapActions.PLAY_PAUSE:
                 if (mc != null) {
                     if (isPlaying(mc)) mc.getTransportControls().pause();
@@ -1749,45 +1699,12 @@ public class MainActivity extends Activity {
     private long lastAmbient;
 
     private void updateAmbient() {
-        if (!Prefs.get(this).getBoolean("standby_ambient", false) || !Yeelight.configured(this)) {
-            sbFace.setAmbient(0);
-            if (ambientColor != 0) {
-                ambientColor = 0;
-                standbyBg();
-            }
-            return;
+        // colours used to follow a smart bulb; that feature was removed
+        sbFace.setAmbient(0);
+        if (ambientColor != 0) {
+            ambientColor = 0;
+            standbyBg();
         }
-        long now = System.currentTimeMillis();
-        if (now - lastAmbient < 8000) return;
-        lastAmbient = now;
-        Yeelight.state(this, new Yeelight.StateDone() {
-            public void done(Yeelight.State s) {
-                if (s == null || !s.on) {
-                    sbFace.setAmbient(0);
-                    if (ambientColor != 0) {
-                        ambientColor = 0;
-                        standbyBg();
-                    }
-                    return;
-                }
-                int c;
-                if (s.mode == 1) c = 0xFF000000 | s.rgb;
-                else if (s.ct < 3300) c = 0xFFF5A04A; // teplá bílá
-                else if (s.ct < 4800) c = 0xFFF2CF8E;
-                else c = 0xFFA9CBF2; // studená
-                // příliš tmavé / bílé barvy zesytit, ať je vzhled pořád barevný
-                float[] hsv = new float[3];
-                android.graphics.Color.colorToHSV(c, hsv);
-                hsv[1] = Math.max(.35f, hsv[1]);
-                hsv[2] = Math.max(.8f, hsv[2]);
-                int amb = android.graphics.Color.HSVToColor(hsv);
-                sbFace.setAmbient(amb);
-                if (amb != ambientColor) {
-                    ambientColor = amb;
-                    standbyBg();
-                }
-            }
-        });
     }
 
     // ================================================================== rychlé menu (podržení na standby)
@@ -1809,12 +1726,6 @@ public class MainActivity extends Activity {
                 nextFace();
             }
         }, false);
-        quickItem(row, R.drawable.ic_bulb, "Light", new Runnable() {
-            public void run() {
-                toggleLight();
-                hideQuickMenu();
-            }
-        }, true);
         quickItem(row, R.drawable.ic_alarm, "Alarm in 8 h", new Runnable() {
             public void run() {
                 quickAlarm(8 * 60);

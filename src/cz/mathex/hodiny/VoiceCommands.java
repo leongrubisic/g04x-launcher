@@ -9,7 +9,7 @@ import java.util.Map;
 /** Turns recognised English text into a clock command. Pure Java (no Android), so it can be tested anywhere. */
 final class VoiceCommands {
     enum Type {
-        TIME, WEATHER, ALARM_SET, ALARM_QUERY, ALARM_CANCEL, TIMER, STOP, PLAY_RADIO, VOLUME, LIGHT, STANDBY,
+        TIME, WEATHER, ALARM_SET, ALARM_QUERY, ALARM_CANCEL, TIMER, STOP, PLAY_RADIO, VOLUME, STANDBY,
         SHOW_CALENDAR, SHOW_WEATHER, SHOW_HOME, CALENDAR_NEXT, THANKS, UNKNOWN
     }
 
@@ -19,14 +19,13 @@ final class VoiceCommands {
         int seconds;                       // TIMER
         int dayOffset;                     // WEATHER: 0 today, 1 tomorrow
         int volume = -1, volumeStep;       // VOLUME: absolute 0..10, or a step
-        Boolean on;                        // LIGHT: true/false, null = toggle
         String heard = "";
 
         @Override
         public String toString() {
             return type + (hour >= 0 ? " " + hour + ":" + (minute < 10 ? "0" : "") + minute : "") + (days != 0 ? " days=" + days : "")
                     + (seconds > 0 ? " " + seconds + "s" : "") + (dayOffset != 0 ? " +" + dayOffset + "d" : "")
-                    + (volume >= 0 ? " vol=" + volume : "") + (volumeStep != 0 ? " step=" + volumeStep : "") + (on != null ? " on=" + on : "");
+                    + (volume >= 0 ? " vol=" + volume : "") + (volumeStep != 0 ? " step=" + volumeStep : "");
         }
     }
 
@@ -34,7 +33,7 @@ final class VoiceCommands {
     static final String[] VOCAB = ("what time is it tell me the weather today tomorrow forecast temperature outside hot cold "
             + "set an a alarm alarms for at in on wake up minutes minute hours hour seconds second timer half quarter past to "
             + "cancel delete remove turn off stop pause play resume radio music volume louder quieter softer down max maximum "
-            + "light lights lamp switch go sleep standby good night screen morning evening afternoon tonight am pm o'clock oh "
+            + "switch go sleep standby good night screen morning evening afternoon tonight am pm o'clock oh "
             + "every day weekdays weekend each show calendar agenda next event events home clock when is my what's whats "
             + "thank thanks you please and zero one two three four five six seven eight nine ten eleven twelve thirteen "
             + "fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty hundred").split(" ");
@@ -215,12 +214,6 @@ final class VoiceCommands {
         }
         if (has(t, "time") && !has(t, "timer")) {
             c.type = Type.TIME;
-            return c;
-        }
-        if (has(t, "light", "lights", "lamp")) {
-            c.type = Type.LIGHT;
-            if (has(t, "on")) c.on = Boolean.TRUE;
-            else if (has(t, "off")) c.on = Boolean.FALSE;
             return c;
         }
         if (has(t, "volume", "louder", "quieter", "softer")) {

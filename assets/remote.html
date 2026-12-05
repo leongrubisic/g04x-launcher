@@ -113,7 +113,6 @@
   <div class="row">
     <button onclick="post('standby', {on: 1})">🌙 Standby</button>
     <button onclick="post('standby', {on: 0})">☀️ Wake</button>
-    <button id="lightBtn" onclick="post('light/toggle')">💡 Light</button>
   </div>
 </section>
 
@@ -230,7 +229,6 @@
       : '<span class="muted">Mark ★ favourite stations in Radio on the clock first.</span>';
 
     if (!volTimer) document.getElementById('vol').value = s.volume;
-    document.getElementById('lightBtn').style.display = s.light ? '' : 'none';
 
     if (!editing) {
       document.getElementById('weather').value = s.weather;

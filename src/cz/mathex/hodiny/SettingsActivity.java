@@ -22,8 +22,8 @@ import org.json.JSONArray;
  * Nastavení na celou obrazovku: vlevo sekce, vpravo jejich obsah. Ukládá se hned (bez tlačítka Uložit).
  */
 public class SettingsActivity extends BaseActivity {
-    private static final String[] SECTIONS = {"Look", "Alarm", "Spotify", "Weather", "Calendar", "Light", "Voice", "Microphone", "System"};
-    private static final int[] ICONS = {R.drawable.w_moon, R.drawable.ic_alarm, R.drawable.ic_music, R.drawable.w_partly, R.drawable.ic_calendar, R.drawable.ic_bulb,
+    private static final String[] SECTIONS = {"Look", "Alarm", "Spotify", "Weather", "Calendar", "Voice", "Microphone", "System"};
+    private static final int[] ICONS = {R.drawable.w_moon, R.drawable.ic_alarm, R.drawable.ic_music, R.drawable.w_partly, R.drawable.ic_calendar,
             R.drawable.ic_mic, R.drawable.ic_music, R.drawable.ic_settings};
 
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -117,9 +117,8 @@ public class SettingsActivity extends BaseActivity {
             case 2: spotify(); break;
             case 3: weather(); break;
             case 4: calendar(); break;
-            case 5: light(); break;
-            case 6: voice(); break;
-            case 7: mic(); break;
+            case 5: voice(); break;
+            case 6: mic(); break;
             default: system(); break;
         }
     }
@@ -374,8 +373,7 @@ public class SettingsActivity extends BaseActivity {
         note(favs == 0 ? "All looks rotate (none is ★)." : "Only ★ favourites rotate.");
 
         heading("Colours");
-        toggle("Colours follow the bulb", "standby_ambient", false, null);
-        note("The standby background takes a tint from the bulb, and Lava, Bauhaus, Memphis and Pop art use its colour. When music plays, the album colour wins.");
+        note("When music plays, the standby background takes the album cover colour.");
         toggle("Standby in the album cover colour", "art_color", true, null);
         toggle("Weather on standby", "standby_weather", true, null);
         heading("Dim to minimum at night");
@@ -420,7 +418,7 @@ public class SettingsActivity extends BaseActivity {
                 finish();
             }
         });
-        note("On standby: long-press opens the quick menu (look, light, alarm in 8 h, radio).");
+        note("On standby: long-press opens the quick menu (look, alarm in 8 h, radio).");
     }
 
     // ------------------------------------------------------------------ budík
@@ -668,44 +666,6 @@ public class SettingsActivity extends BaseActivity {
         note("The morning print on stop is set per alarm.");
     }
 
-    private void light() {
-        heading("Light");
-        final EditText ip = field("Bulb IP (Yeelight / Mi LED)", Yeelight.ip(this), "found automatically",
-                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI, new Saver() {
-                    public void save(String v) {
-                        Prefs.get(SettingsActivity.this).edit().putString("bulb_ip", v).apply();
-                        Alarms.schedule(SettingsActivity.this);
-                    }
-                });
-        action("Find bulb on the network", Ui.TILE, new Runnable() {
-            public void run() {
-                Toast.makeText(SettingsActivity.this, "Searching…", Toast.LENGTH_SHORT).show();
-                Yeelight.discover(SettingsActivity.this, new Yeelight.Done() {
-                    public void done(boolean ok, JSONArray r) {
-                        Toast.makeText(SettingsActivity.this, ok ? "Found: " + Yeelight.ip(SettingsActivity.this)
-                                : "Not found – is LAN Control on?", Toast.LENGTH_SHORT).show();
-                        if (ok) {
-                            ip.setText(Yeelight.ip(SettingsActivity.this));
-                            Alarms.schedule(SettingsActivity.this);
-                        }
-                    }
-                });
-            }
-        });
-        Runnable resched = new Runnable() {
-            public void run() {
-                Alarms.schedule(SettingsActivity.this);
-            }
-        };
-        toggle("Sunrise 10 min before the alarm", "bulb_sunrise", true, resched);
-        toggle("Full brightness after the alarm", "bulb_full_on_dismiss", true, null);
-        action("Open light controls  ›", Ui.TILE, new Runnable() {
-            public void run() {
-                startActivity(new Intent(SettingsActivity.this, LightActivity.class));
-            }
-        });
-    }
-
     private void mic() {
         final android.content.SharedPreferences sp = Prefs.get(this);
         heading("Clap control");
@@ -724,9 +684,9 @@ public class SettingsActivity extends BaseActivity {
             TextView l = Ui.text(this, n + " claps", .034f, Ui.DIM);
             l.setPadding(0, px(.025f), 0, 0);
             content.addView(l);
-            choices(ClapActions.LABELS, ClapActions.forCount(this, n), new Pick() {
+            choices(ClapActions.LABELS, ClapActions.choiceIndex(ClapActions.forCount(this, n)), new Pick() {
                 public void pick(int i) {
-                    sp.edit().putInt("clap" + n, i).apply();
+                    sp.edit().putInt("clap" + n, ClapActions.CHOICES[i]).apply();
                     render();
                 }
             });
@@ -847,7 +807,7 @@ public class SettingsActivity extends BaseActivity {
                 + "\"Set an alarm for seven thirty\"  ·  \"…every day\" / \"…on weekdays\"\n"
                 + "\"When is my alarm\"  ·  \"Cancel the alarm\"  ·  \"Set a timer for ten minutes\"\n"
                 + "\"Play the radio\"  ·  \"Stop\"  ·  \"Volume up\" / \"Volume five\"\n"
-                + "\"Light on\" / \"Light off\"  ·  \"Show the weather\"  ·  \"What's on my calendar\"  ·  \"Good night\"");
+                + "\"Show the weather\"  ·  \"What's on my calendar\"  ·  \"Good night\"");
         note("A timer uses the alarm's snooze slot, so it replaces a snoozed alarm.");
 
         if (VoiceModel.ready(this) && !Voice.enabled(this)) {

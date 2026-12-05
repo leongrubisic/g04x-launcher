@@ -8,8 +8,15 @@ import java.util.Calendar;
 
 /** What a series of claps does: configurable per count (Settings → Microphone). */
 final class ClapActions {
-    static final int NONE = 0, LIGHT = 1, PLAY_PAUSE = 2, WAKE = 3, SAY = 4, LISTEN = 5;
-    static final String[] LABELS = {"Nothing", "Light", "Play/pause", "Wake screen", "Say time", "Listen"};
+    // stored values stay the same as older versions (1 was the removed light)
+    static final int NONE = 0, PLAY_PAUSE = 2, WAKE = 3, SAY = 4, LISTEN = 5;
+    static final int[] CHOICES = {NONE, PLAY_PAUSE, WAKE, SAY, LISTEN};
+    static final String[] LABELS = {"Nothing", "Play/pause", "Wake screen", "Say time", "Listen"};
+
+    static int choiceIndex(int action) {
+        for (int i = 0; i < CHOICES.length; i++) if (CHOICES[i] == action) return i;
+        return 0;
+    }
 
     // during a ringing alarm
     static final int A_NONE = 0, A_SNOOZE = 1, A_STOP = 2;
@@ -20,9 +27,9 @@ final class ClapActions {
 
     /** Action for 2, 3 or 4 claps. */
     static int forCount(Context c, int count) {
-        int def = count == 2 ? LIGHT : count == 3 ? PLAY_PAUSE : SAY;
+        int def = count == 2 ? WAKE : count == 3 ? PLAY_PAUSE : SAY;
         int v = Prefs.get(c).getInt("clap" + count, def);
-        return v >= 0 && v < LABELS.length ? v : NONE;
+        return choiceIndex(v) > 0 || v == NONE ? v : NONE;
     }
 
     static boolean alarmEnabled(Context c) {

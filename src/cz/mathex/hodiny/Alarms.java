@@ -183,12 +183,7 @@ final class Alarms {
         Intent sun = new Intent(c, AlarmReceiver.class).setAction("cz.mathex.hodiny.SUNRISE");
         PendingIntent sunPi = PendingIntent.getBroadcast(c, 2, sun, PendingIntent.FLAG_UPDATE_CURRENT);
         long sunAt = best - SUNRISE_MIN * 60000L;
-        if (best > 0 && bestId != SNOOZE_ID && sunAt > now && Yeelight.configured(c)
-                && Prefs.get(c).getBoolean("bulb_sunrise", true)) {
-            am.setExact(AlarmManager.RTC_WAKEUP, sunAt, sunPi);
-        } else {
-            am.cancel(sunPi);
-        }
+        am.cancel(sunPi); // the light sunrise was removed; clears one left from older versions
         if (best < 0) {
             am.cancel(PendingIntent.getBroadcast(c, 0, fire, PendingIntent.FLAG_UPDATE_CURRENT));
             return;

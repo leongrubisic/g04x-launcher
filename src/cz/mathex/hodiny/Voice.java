@@ -122,11 +122,6 @@ final class Voice {
                     am.setStreamVolume(AudioManager.STREAM_MUSIC, v, AudioManager.FLAG_SHOW_UI);
                     return show("🔊 Volume " + Math.round(v * 10f / Math.max(1, max)) + " of 10");
                 }
-                case LIGHT:
-                    if (!Yeelight.configured(a)) return say("No light is set up yet.");
-                    if (c.on == null) Yeelight.toggle(a, null);
-                    else Yeelight.power(a, c.on, null);
-                    return show(c.on == null ? "💡 Light toggled" : c.on ? "💡 Light on" : "💡 Light off");
                 case STANDBY:
                     a.voiceUi(c.type);
                     return say("Good night.");

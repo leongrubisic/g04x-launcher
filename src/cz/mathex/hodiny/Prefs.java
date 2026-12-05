@@ -213,12 +213,6 @@ final class Prefs {
         });
         box.addView(test);
 
-        box.addView(label(a, "Yeelight / Mi LED bulb IP (empty = find automatically)"));
-        final EditText bulb = new EditText(a);
-        bulb.setSingleLine(true);
-        bulb.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        bulb.setText(get(a).getString("bulb_ip", ""));
-        box.addView(bulb);
 
         final android.widget.CheckBox clap = new android.widget.CheckBox(a);
         clap.setText("👏  Clap 2× = pause / play music (microphone)");
@@ -260,8 +254,7 @@ final class Prefs {
                         if (!u.startsWith("http")) u = "http://" + u;
                         get(a).edit().putString("printer", u)
                                 .putString("api_token", token.getText().toString().trim())
-                                .putBoolean("clap", clap.isChecked())
-                                .putString("bulb_ip", bulb.getText().toString().trim()).apply();
+                                .putBoolean("clap", clap.isChecked()).apply();
                         Alarms.schedule(a);
                         if (clap.isChecked() && a.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
                                 != android.content.pm.PackageManager.PERMISSION_GRANTED) {

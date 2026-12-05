@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="cz.mathex.hodiny"
-    android:versionCode="51"
-    android:versionName="3.10">
+    android:versionCode="52"
+    android:versionName="3.11">
 
     <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="23" />
     <uses-permission android:name="android.permission.INTERNET" />
@@ -104,12 +104,6 @@
 
         <activity
             android:name=".PartyActivity"
-            android:excludeFromRecents="true"
-            android:screenOrientation="sensorLandscape"
-            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize" />
-
-        <activity
-            android:name=".LightActivity"
             android:excludeFromRecents="true"
             android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize" />

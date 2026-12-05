@@ -32,7 +32,6 @@ public class PartyActivity extends Activity {
 
     private PartyView view;
     private final PartyAudio audio = new PartyAudio();
-    private PartyLight light;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Random rnd = new Random();
     private int mode = RHYTHM;
@@ -117,8 +116,6 @@ public class PartyActivity extends Activity {
         setMode(RHYTHM);
         showControls();
 
-        light = new PartyLight(this);
-        light.start();
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             h.postDelayed(new Runnable() { // ať plocha stihne pustit mikrofon (tlesknutí)
                 public void run() {
@@ -160,13 +157,11 @@ public class PartyActivity extends Activity {
             t.setBackground(Ui.round(on ? Ui.AMBER : 0x33FFFFFF, px(.04f)));
             t.setTextColor(on ? Ui.ON_AMBER : Ui.INK);
         }
-        if (light != null && light.ready) light.color(rgb(), 100, 300);
     }
 
     private void setStrobe(boolean on) {
         strobe = on;
         view.strobe = on;
-        if (!on && light != null) light.color(rgb(), 100, 0);
     }
 
     private final Runnable hideControls = new Runnable() {
@@ -200,38 +195,23 @@ public class PartyActivity extends Activity {
                 if (now - lastStrobe >= 90) {
                     lastStrobe = now;
                     view.strobeOn = !view.strobeOn;
-                    light.color(0xFFFFFF, view.strobeOn ? 100 : 1, 0);
                 }
             } else if (mode == RHYTHM) {
                 if (audio.beats != seenBeats) {
                     seenBeats = audio.beats;
                     hue = (hue + 45 + rnd.nextInt(70)) % 360;
-                    light.color(rgb(), 100, 0);
                     lastColor = lastBright = now;
                 } else if (now - lastBright > 140) {
                     lastBright = now;
-                    light.bright(Math.round(18 + 82 * level), 140); // jas dýchá s hlasitostí
                 }
                 if (audio.failed || !audio.running) { // bez mikrofonu aspoň pomalé střídání
                     hue = (hue + dt * 25) % 360;
                     if (now - lastColor > 1500) {
                         lastColor = now;
-                        light.color(rgb(), 80, 1000);
                     }
                 }
             } else { // cykly
                 hue = (hue + dt * (30 + 60 * level)) % 360;
-                if (light.ready) {
-                    if (now - lastColor > 200) {
-                        lastColor = now;
-                        light.color(rgb(), Math.round(55 + 45 * level), 200);
-                    }
-                } else if (light.fallback && !flowStarted) {
-                    flowStarted = true;
-                    int[] cols = new int[6];
-                    for (int i = 0; i < 6; i++) cols[i] = Color.HSVToColor(new float[]{(hue + i * 60) % 360, 1, 1});
-                    light.flowOnBulb(cols, 1500);
-                }
             }
             view.hue = hue;
             if (now - lastTitle > 2000) {
@@ -274,7 +254,6 @@ public class PartyActivity extends Activity {
         closed = true;
         h.removeCallbacksAndMessages(null);
         audio.stop();
-        if (light != null) light.stop();
         finish();
     }
 

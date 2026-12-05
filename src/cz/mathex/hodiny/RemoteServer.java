@@ -280,9 +280,6 @@ final class RemoteServer {
                 });
                 return ok();
             }
-            case "light/toggle":
-                Yeelight.toggle(c, null);
-                return ok();
             case "settings": {
                 android.content.SharedPreferences.Editor e = Prefs.get(c).edit();
                 if (p.containsKey("weather") && p.get("weather").trim().length() > 0) {
@@ -340,7 +337,6 @@ final class RemoteServer {
         o.put("source", Weather.source(c));
         o.put("calendar", android.text.TextUtils.join("\n", Prefs.calendarUrls(c)));
         o.put("repo", Updater.repo(c));
-        o.put("light", Yeelight.configured(c));
         return o;
     }
 

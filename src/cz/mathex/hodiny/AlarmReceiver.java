@@ -16,10 +16,7 @@ public class AlarmReceiver extends BroadcastReceiver {
                     new java.text.SimpleDateFormat("d/M HH:mm", java.util.Locale.US).format(new java.util.Date())).apply();
             return;
         }
-        if ("cz.mathex.hodiny.SUNRISE".equals(i.getAction())) {
-            Yeelight.sunrise(c, Alarms.SUNRISE_MIN * 60);
-            return;
-        }
+        if ("cz.mathex.hodiny.SUNRISE".equals(i.getAction())) return; // light removed
         if (!"cz.mathex.hodiny.FIRE".equals(i.getAction())) {
             Alarms.schedule(c);
             return;
