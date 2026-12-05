@@ -617,20 +617,49 @@ public class MainActivity extends Activity {
         clap = new ClapDetector(new ClapDetector.Listener() {
             public void onClaps(int count) {
                 if (standbyOn && sbFace.poke(StandbyFace.POKE_CLAP)) { /* Očička se leknou, ale nebudí */ }
-                if (count == 2) { // 2× = světlo
-                    if (Yeelight.configured(MainActivity.this)) toggleLight();
-                    android.widget.Toast.makeText(MainActivity.this, "👏👏  light", android.widget.Toast.LENGTH_SHORT).show();
-                } else { // 3× = play / pauza
-                    if (mc != null) {
-                        if (isPlaying(mc)) mc.getTransportControls().pause();
-                        else mc.getTransportControls().play();
-                    }
-                    android.widget.Toast.makeText(MainActivity.this, "👏👏👏  " + (mc == null ? "nothing playing"
-                            : isPlaying(mc) ? "paused" : "playing"), android.widget.Toast.LENGTH_SHORT).show();
-                }
+                clapAction(count);
             }
         });
         clap.start();
+    }
+
+    private void clapAction(int count) {
+        int action = ClapActions.forCount(this, count);
+        String claps = count == 2 ? "👏👏" : count == 3 ? "👏👏👏" : "👏×4";
+        String msg = null;
+        switch (action) {
+            case ClapActions.LIGHT:
+                if (Yeelight.configured(this)) toggleLight();
+                msg = Yeelight.configured(this) ? "light" : "light (no bulb set up)";
+                break;
+            case ClapActions.PLAY_PAUSE:
+                if (mc != null) {
+                    if (isPlaying(mc)) mc.getTransportControls().pause();
+                    else mc.getTransportControls().play();
+                }
+                msg = mc == null ? "nothing playing" : isPlaying(mc) ? "paused" : "playing";
+                break;
+            case ClapActions.WAKE:
+                lastTouch = System.currentTimeMillis();
+                if (nightDimmed) {
+                    nightDimmed = false;
+                    applyBrightness();
+                }
+                if (standbyOn) setStandby(false);
+                break;
+            case ClapActions.SAY:
+                lastTouch = System.currentTimeMillis();
+                if (nightDimmed) { // so you can also read it
+                    nightDimmed = false;
+                    standbySince = System.currentTimeMillis();
+                    applyBrightness();
+                }
+                RemoteServer.speak(this, ClapActions.timeAndWeather(this));
+                break;
+            default:
+                return;
+        }
+        if (msg != null) android.widget.Toast.makeText(this, claps + "  " + msg, android.widget.Toast.LENGTH_SHORT).show();
     }
 
     @Override

@@ -12,7 +12,7 @@ import android.os.Looper;
  */
 final class ClapDetector {
     interface Listener {
-        /** Série tlesknutí skončila: count = 2 nebo 3 (víc se počítá jako 3). */
+        /** A series of claps ended: count = 2, 3 or 4 (more counts as 4). */
         void onClaps(int count);
     }
 
@@ -27,8 +27,16 @@ final class ClapDetector {
     /** Poslední hladina pozadí a špička (pro ladění v nastavení). */
     static volatile int lastBg, lastPeak;
 
+    /** Strict mode (while an alarm rings): louder, sharper claps needed, so the alarm sound itself doesn't count. */
+    private final boolean strict;
+
     ClapDetector(Listener l) {
+        this(l, false);
+    }
+
+    ClapDetector(Listener l, boolean strict) {
         listener = l;
+        this.strict = strict;
     }
 
     void start() {
@@ -76,7 +84,7 @@ final class ClapDetector {
                 long now = System.currentTimeMillis();
                 // série skončila: od posledního tlesknutí uběhlo 0,9 s bez dalšího
                 if (count > 0 && now - lastClap > 900) {
-                    final int c = Math.min(3, count);
+                    final int c = Math.min(4, count);
                     count = 0;
                     if (c >= 2) {
                         cooldownUntil = now + 1200;
@@ -88,7 +96,7 @@ final class ClapDetector {
                     }
                 }
                 // citlivější: nižší absolutní práh i poměr k pozadí (v2.9: 9000 a ×5)
-                boolean loud = peak > 5500 && rms > bg * 3.5;
+                boolean loud = strict ? peak > 12000 && rms > bg * 6 : peak > 5500 && rms > bg * 3.5;
                 if (loud) {
                     loudBlocks++;
                 } else {

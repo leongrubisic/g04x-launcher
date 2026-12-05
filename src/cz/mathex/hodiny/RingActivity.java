@@ -125,10 +125,23 @@ public class RingActivity extends Activity {
 
     private final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
 
+    private ClapDetector clap;
+
     @Override
     protected void onResume() {
         super.onResume();
         Ui.immersive(this);
+        if (Prefs.clapEnabled(this) && ClapActions.alarmEnabled(this)
+                && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            clap = new ClapDetector(new ClapDetector.Listener() {
+                public void onClaps(int count) {
+                    int a = ClapActions.alarmForCount(RingActivity.this, count);
+                    if (a == ClapActions.A_SNOOZE) snooze();
+                    else if (a == ClapActions.A_STOP) dismiss();
+                }
+            }, true);
+            clap.start();
+        }
         // služba se spouští asynchronně → chvíli počkat, než ověříme, že budík pořád zvoní
         h.postDelayed(new Runnable() {
             public void run() {
@@ -141,6 +154,8 @@ public class RingActivity extends Activity {
     protected void onPause() {
         super.onPause();
         h.removeCallbacksAndMessages(null);
+        if (clap != null) clap.stop();
+        clap = null;
     }
 
     private void snooze() {

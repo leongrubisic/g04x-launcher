@@ -680,20 +680,60 @@ public class SettingsActivity extends BaseActivity {
     }
 
     private void mic() {
-        heading("Microphone");
-        toggle("Claps: 2× light, 3× pause / play", "clap", false, new Runnable() {
+        final android.content.SharedPreferences sp = Prefs.get(this);
+        heading("Clap control");
+        toggle("Listen for claps", "clap", false, new Runnable() {
             public void run() {
                 if (Prefs.clapEnabled(SettingsActivity.this) && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
                         != PackageManager.PERMISSION_GRANTED) {
                     requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 7);
                 }
+                render();
             }
         });
         note("Audio is never stored or sent – the clock only tracks loudness. Works on the home screen and in standby.");
+        if (!Prefs.clapEnabled(this)) return;
+        for (final int n : new int[]{2, 3, 4}) {
+            TextView l = Ui.text(this, n + " claps", .034f, Ui.DIM);
+            l.setPadding(0, px(.025f), 0, 0);
+            content.addView(l);
+            choices(ClapActions.LABELS, ClapActions.forCount(this, n), new Pick() {
+                public void pick(int i) {
+                    sp.edit().putInt("clap" + n, i).apply();
+                    render();
+                }
+            });
+        }
+        note("Wake screen: leaves standby (or brightens it at night). Say time: speaks the time and weather out loud.");
+
+        heading("While an alarm rings");
+        toggle("Claps control the alarm", "alarm_clap", true, new Runnable() {
+            public void run() {
+                render();
+            }
+        });
+        if (ClapActions.alarmEnabled(this)) {
+            for (final int n : new int[]{2, 3}) {
+                TextView l = Ui.text(this, n == 2 ? "2 claps" : "3 or more claps", .034f, Ui.DIM);
+                l.setPadding(0, px(.025f), 0, 0);
+                content.addView(l);
+                choices(ClapActions.ALARM_LABELS, ClapActions.alarmForCount(this, n), new Pick() {
+                    public void pick(int i) {
+                        sp.edit().putInt("alarm_clap" + n, i).apply();
+                        render();
+                    }
+                });
+            }
+            note("Claps must be louder while the alarm rings, so the alarm sound isn't mistaken for one. "
+                    + "Short, beeping alarm sounds can still occasionally trigger it – pick a melody if that happens. "
+                    + "Try it with Settings → Alarm → Test alarm.");
+        }
+
+        heading("Microphone level");
         liveText(new Runnable() {
             public void run() {
                 live.setText("mic now: peak " + ClapDetector.lastPeak + " · background " + ClapDetector.lastBg
-                        + "\n(a clap needs a peak above 5500)");
+                        + "\n(a clap needs a peak above 5500, during an alarm above 12000)");
             }
         });
     }

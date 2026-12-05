@@ -346,7 +346,7 @@ final class RemoteServer {
         });
     }
 
-    private static void speak(Context c, final String text) {
+    static void speak(Context c, final String text) {
         if (text == null || text.trim().length() == 0) return;
         if (tts == null) {
             final Context app = c.getApplicationContext();
