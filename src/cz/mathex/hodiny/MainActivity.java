@@ -161,6 +161,7 @@ public class MainActivity extends Activity {
             public void onPage(int page) {
                 lastTouch = System.currentTimeMillis();
                 if (page != 2) pages.closeWeatherDay();
+                if (page != 1) pages.resetCalendarView();
                 Sounds.play(MainActivity.this, Sounds.TAP);
             }
         });

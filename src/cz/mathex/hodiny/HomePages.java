@@ -31,7 +31,13 @@ final class HomePages {
     private LinearLayout calList, wDays;
     private TextView calSub, wTitle, wSun;
     private boolean calLoading;
-    private List<CalendarFeed.Event> events = new ArrayList<>();
+    private List<CalendarFeed.Event> events = new ArrayList<>();      // upcoming (list view, chips, voice)
+    private List<CalendarFeed.Event> allEvents = new ArrayList<>();   // whole loaded range (month view)
+    private ScrollView calListScroll;
+    private LinearLayout calMonth;
+    private TextView calToggle;
+    private int viewYear, viewMonth;
+    private long selDay;
 
     HomePages(MainActivity a) {
         this.a = a;
@@ -70,16 +76,255 @@ final class HomePages {
         TextView[] sub = new TextView[1];
         LinearLayout p = page("Calendar", sub);
         calSub = sub[0];
+        LinearLayout head = (LinearLayout) p.getChildAt(0);
+        calToggle = Ui.text(a, "", .036f, Ui.AMBER);
+        calToggle.setTypeface(Ui.medium());
+        calToggle.setBackground(Ui.round(Ui.TILE, px(.04f)));
+        calToggle.setPadding(px(.035f), px(.012f), px(.035f), px(.012f));
+        calToggle.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                sp().edit().putString("cal_view", monthView() ? "list" : "month").apply();
+                applyCalView();
+            }
+        });
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-2, -2);
+        tl.bottomMargin = px(.006f);
+        head.addView(calToggle, tl);
+
+        android.widget.FrameLayout body = new android.widget.FrameLayout(a);
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, 0, 1f);
+        bl.topMargin = px(.025f);
+        p.addView(body, bl);
+        calListScroll = new ScrollView(a);
+        calListScroll.setVerticalScrollBarEnabled(false);
+        calListScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        calList = Ui.box(a, true);
+        calListScroll.addView(calList);
+        body.addView(calListScroll, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        calMonth = Ui.box(a, true);
+        body.addView(calMonth, new android.widget.FrameLayout.LayoutParams(-1, -1));
+
+        Calendar now = Calendar.getInstance();
+        viewYear = now.get(Calendar.YEAR);
+        viewMonth = now.get(Calendar.MONTH);
+        selDay = startOfToday();
+        restoreCalendar();
+        applyCalView();
+        return p;
+    }
+
+    private boolean monthView() {
+        return !"list".equals(sp().getString("cal_view", "month"));
+    }
+
+    private void applyCalView() {
+        boolean m = monthView();
+        calMonth.setVisibility(m ? View.VISIBLE : View.GONE);
+        calListScroll.setVisibility(m ? View.GONE : View.VISIBLE);
+        calToggle.setText(m ? "☰  List" : "▦  Month");
+        if (m) renderMonth();
+    }
+
+    /** Back to this month and today (when the page is left). */
+    void resetCalendarView() {
+        Calendar now = Calendar.getInstance();
+        if (viewYear == now.get(Calendar.YEAR) && viewMonth == now.get(Calendar.MONTH) && selDay == startOfToday()) return;
+        viewYear = now.get(Calendar.YEAR);
+        viewMonth = now.get(Calendar.MONTH);
+        selDay = startOfToday();
+        if (monthView()) renderMonth();
+    }
+
+    // ------------------------------------------------------------------ month grid
+    private static long dayStart(Calendar c) {
+        Calendar d = (Calendar) c.clone();
+        d.set(Calendar.HOUR_OF_DAY, 0);
+        d.set(Calendar.MINUTE, 0);
+        d.set(Calendar.SECOND, 0);
+        d.set(Calendar.MILLISECOND, 0);
+        return d.getTimeInMillis();
+    }
+
+    private List<CalendarFeed.Event> eventsOn(long start) {
+        Calendar c = Calendar.getInstance();
+        c.setTimeInMillis(start);
+        c.add(Calendar.DAY_OF_YEAR, 1);
+        long end = c.getTimeInMillis();
+        List<CalendarFeed.Event> out = new ArrayList<>();
+        for (CalendarFeed.Event e : allEvents) if (e.start < end && e.end > start) out.add(e);
+        return out;
+    }
+
+    private void renderMonth() {
+        if (calMonth == null || !monthView()) return;
+        calMonth.removeAllViews();
+        // navigation: ‹ December 2026 ›   Today
+        LinearLayout nav = Ui.box(a, false);
+        nav.setGravity(Gravity.CENTER_VERTICAL);
+        TextView prev = navButton("‹", -1), next = navButton("›", 1);
+        Calendar first = Calendar.getInstance();
+        first.clear();
+        first.set(viewYear, viewMonth, 1);
+        TextView title = Ui.text(a, new SimpleDateFormat("MMMM yyyy", Locale.ENGLISH).format(first.getTime()), .042f, Ui.INK);
+        title.setTypeface(Ui.medium());
+        title.setGravity(Gravity.CENTER);
+        nav.addView(prev);
+        nav.addView(title, new LinearLayout.LayoutParams(px(.38f), -2));
+        nav.addView(next);
+        Calendar now = Calendar.getInstance();
+        if (viewYear != now.get(Calendar.YEAR) || viewMonth != now.get(Calendar.MONTH) || selDay != startOfToday()) {
+            TextView today = Ui.text(a, "Today", .034f, Ui.AMBER);
+            today.setPadding(px(.03f), px(.008f), px(.03f), px(.008f));
+            today.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    resetCalendarView();
+                }
+            });
+            nav.addView(today);
+        }
+        calMonth.addView(nav);
+
+        LinearLayout body = Ui.box(a, false);
+        LinearLayout.LayoutParams bodyl = new LinearLayout.LayoutParams(-1, 0, 1f);
+        bodyl.topMargin = px(.012f);
+        calMonth.addView(body, bodyl);
+
+        // grid: weekday header + 6 weeks, Monday first
+        LinearLayout grid = Ui.box(a, true);
+        body.addView(grid, Ui.lp(0, -1, 1.5f));
+        LinearLayout wk = Ui.box(a, false);
+        String[] wd = {"Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"};
+        for (String w : wd) {
+            TextView t = Ui.text(a, w, .028f, Ui.DIM);
+            t.setGravity(Gravity.CENTER);
+            wk.addView(t, Ui.lp(0, -2, 1f));
+        }
+        grid.addView(wk);
+        Calendar cell = (Calendar) first.clone();
+        cell.add(Calendar.DAY_OF_YEAR, -((first.get(Calendar.DAY_OF_WEEK) + 5) % 7));
+        long today = startOfToday();
+        for (int w = 0; w < 6; w++) {
+            LinearLayout row = Ui.box(a, false);
+            for (int d = 0; d < 7; d++) {
+                final long ds = dayStart(cell);
+                final int cy = cell.get(Calendar.YEAR), cm = cell.get(Calendar.MONTH);
+                boolean inMonth = cm == viewMonth;
+                LinearLayout box = Ui.box(a, true);
+                box.setGravity(Gravity.CENTER_HORIZONTAL);
+                box.setPadding(0, px(.006f), 0, px(.004f));
+                if (ds == selDay) box.setBackground(Ui.round(Ui.TILE_PRESSED, px(.025f)));
+                TextView num = Ui.text(a, String.valueOf(cell.get(Calendar.DAY_OF_MONTH)), .036f,
+                        ds == today ? Ui.AMBER : inMonth ? (d >= 5 ? Ui.SOFT : Ui.INK) : Ui.FAINT);
+                if (ds == today) num.setTypeface(Ui.medium());
+                box.addView(num);
+                List<CalendarFeed.Event> on = eventsOn(ds);
+                LinearLayout dots = Ui.box(a, false);
+                dots.setGravity(Gravity.CENTER);
+                for (int k = 0; k < on.size() && k < 3; k++) {
+                    View dot = new View(a);
+                    dot.setBackground(Ui.round(inMonth ? calColor(on.get(k).cal) : Ui.FAINT, px(.006f)));
+                    LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(px(.012f), px(.012f));
+                    dl.leftMargin = dl.rightMargin = px(.003f);
+                    dots.addView(dot, dl);
+                }
+                if (on.size() > 3) dots.addView(Ui.text(a, "+", .022f, Ui.DIM));
+                box.addView(dots, Ui.top(a, .004f));
+                box.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        selDay = ds;
+                        viewYear = cy;
+                        viewMonth = cm;
+                        renderMonth();
+                    }
+                });
+                LinearLayout.LayoutParams cl = Ui.lp(0, -1, 1f);
+                cl.leftMargin = cl.rightMargin = px(.002f);
+                row.addView(box, cl);
+                cell.add(Calendar.DAY_OF_YEAR, 1);
+            }
+            grid.addView(row, new LinearLayout.LayoutParams(-1, 0, 1f));
+        }
+
+        // the selected day
+        LinearLayout panel = Ui.box(a, true);
+        panel.setBackground(Ui.round(Ui.TILE, px(.04f)));
+        panel.setPadding(px(.025f), px(.02f), px(.025f), px(.02f));
+        LinearLayout.LayoutParams pl = Ui.lp(0, -1, 1f);
+        pl.leftMargin = px(.025f);
+        body.addView(panel, pl);
+        Calendar sel = Calendar.getInstance();
+        sel.setTimeInMillis(selDay);
+        String head = selDay == today ? "Today" : new SimpleDateFormat("EEEE", Locale.ENGLISH).format(sel.getTime());
+        TextView ph = Ui.text(a, head, .042f, selDay == today ? Ui.AMBER : Ui.INK);
+        ph.setTypeface(Ui.medium());
+        panel.addView(ph);
+        panel.addView(Ui.text(a, new SimpleDateFormat("d MMMM yyyy", Locale.ENGLISH).format(sel.getTime()), .03f, Ui.DIM));
+        String hol = Holidays.name(sel);
+        if (hol != null) panel.addView(Ui.text(a, "🇭🇷 " + hol, .03f, Ui.TEAL), Ui.top(a, .006f));
         ScrollView sv = new ScrollView(a);
         sv.setVerticalScrollBarEnabled(false);
         sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        calList = Ui.box(a, true);
-        sv.addView(calList);
+        LinearLayout list = Ui.box(a, true);
+        sv.addView(list);
         LinearLayout.LayoutParams svl = new LinearLayout.LayoutParams(-1, 0, 1f);
-        svl.topMargin = px(.03f);
-        p.addView(sv, svl);
-        restoreCalendar();
-        return p;
+        svl.topMargin = px(.012f);
+        panel.addView(sv, svl);
+        List<CalendarFeed.Event> on = eventsOn(selDay);
+        SimpleDateFormat hm = new SimpleDateFormat("H:mm", Locale.ENGLISH);
+        if (on.isEmpty()) {
+            long loadedTo = sp().getLong("cal_to", 0), loadedFrom = sp().getLong("cal_from", 0);
+            String msg = urls().isEmpty() ? "No calendar connected."
+                    : (loadedTo > 0 && (selDay >= loadedTo || selDay < loadedFrom)) ? "Not loaded – events are loaded for about 4 months ahead."
+                    : "No events.";
+            list.addView(Ui.text(a, msg, .032f, Ui.DIM));
+        }
+        for (CalendarFeed.Event e : on) {
+            LinearLayout r = Ui.box(a, false);
+            View bar = new View(a);
+            bar.setBackground(Ui.round(calColor(e.cal), px(.006f)));
+            LinearLayout.LayoutParams barl = new LinearLayout.LayoutParams(px(.01f), -1);
+            barl.rightMargin = px(.02f);
+            r.addView(bar, barl);
+            LinearLayout txt = Ui.box(a, true);
+            String when;
+            if (e.allDay) when = "all day";
+            else if (e.start < selDay) when = "until " + hm.format(new Date(e.end));
+            else when = hm.format(new Date(e.start)) + " – " + hm.format(new Date(e.end));
+            txt.addView(Ui.text(a, when, .029f, calColor(e.cal)));
+            TextView tt = Ui.text(a, e.title, .036f, Ui.INK);
+            tt.setMaxLines(2);
+            tt.setEllipsize(TextUtils.TruncateAt.END);
+            txt.addView(tt);
+            if (e.location.length() > 0) {
+                TextView lo = Ui.text(a, e.location, .028f, Ui.DIM);
+                lo.setSingleLine(true);
+                lo.setEllipsize(TextUtils.TruncateAt.END);
+                txt.addView(lo);
+            }
+            r.addView(txt, Ui.lp(0, -2, 1f));
+            LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2);
+            rl.topMargin = px(.014f);
+            list.addView(r, rl);
+        }
+    }
+
+    private TextView navButton(String label, final int delta) {
+        TextView t = Ui.text(a, label, .06f, Ui.SOFT);
+        t.setPadding(px(.03f), 0, px(.03f), 0);
+        t.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                Calendar c = Calendar.getInstance();
+                c.clear();
+                c.set(viewYear, viewMonth, 1);
+                c.add(Calendar.MONTH, delta);
+                viewYear = c.get(Calendar.YEAR);
+                viewMonth = c.get(Calendar.MONTH);
+                Calendar now = Calendar.getInstance();
+                selDay = viewYear == now.get(Calendar.YEAR) && viewMonth == now.get(Calendar.MONTH) ? startOfToday() : c.getTimeInMillis();
+                renderMonth();
+            }
+        });
+        return t;
     }
 
     private List<String> urls() {
@@ -111,12 +356,19 @@ final class HomePages {
             public void run() {
                 List<CalendarFeed.Event> all = new ArrayList<>();
                 List<String> failed = new ArrayList<>();
-                long from = startOfToday();
+                // from the 1st of last month to ~4 months ahead (month view)
+                Calendar f = Calendar.getInstance();
+                f.setTimeInMillis(startOfToday());
+                f.set(Calendar.DAY_OF_MONTH, 1);
+                f.add(Calendar.MONTH, -1);
+                final long from = f.getTimeInMillis();
+                f.add(Calendar.MONTH, 5);
+                final long to = f.getTimeInMillis();
                 for (int i = 0; i < us.size(); i++) {
                     try {
                         String ics = Prefs.http(us.get(i));
                         if (!ics.contains("BEGIN:VCALENDAR")) throw new Exception("not an iCal file");
-                        for (CalendarFeed.Event e : CalendarFeed.parse(ics, from, from + DAYS * 86400000L)) {
+                        for (CalendarFeed.Event e : CalendarFeed.parse(ics, from, to)) {
                             e.cal = i;
                             all.add(e);
                         }
@@ -133,7 +385,7 @@ final class HomePages {
                 JSONArray arr = new JSONArray();
                 try {
                     for (CalendarFeed.Event e : all) {
-                        if (arr.length() >= 80) break;
+                        if (arr.length() >= 800) break;
                         arr.put(new JSONObject().put("s", e.start).put("e", e.end).put("a", e.allDay)
                                 .put("t", e.title).put("l", e.location).put("c", e.cal));
                     }
@@ -147,7 +399,8 @@ final class HomePages {
                         calLoading = false;
                         calError = allFailed ? null : error;
                         if (!allFailed) {
-                            sp().edit().putString("cal_cache", cache).putLong("cal_ts", System.currentTimeMillis()).apply();
+                            sp().edit().putString("cal_cache", cache).putLong("cal_ts", System.currentTimeMillis())
+                                    .putLong("cal_from", from).putLong("cal_to", to).apply();
                             restoreCalendar();
                         } else {
                             sp().edit().putLong("cal_ts", System.currentTimeMillis() - CAL_EVERY + 5 * 60 * 1000L).apply();
@@ -173,6 +426,8 @@ final class HomePages {
 
     private void restoreCalendar() {
         events = new ArrayList<>();
+        allEvents = new ArrayList<>();
+        long horizon = System.currentTimeMillis() + DAYS * 86400000L;
         try {
             JSONArray arr = new JSONArray(sp().getString("cal_cache", "[]"));
             long now = System.currentTimeMillis();
@@ -185,7 +440,8 @@ final class HomePages {
                 e.title = o.optString("t");
                 e.location = o.optString("l");
                 e.cal = o.optInt("c", 0);
-                if (e.end > now) events.add(e);
+                allEvents.add(e);
+                if (e.end > now && e.start < horizon) events.add(e);
             }
         } catch (Exception ignored) {
         }
@@ -207,6 +463,7 @@ final class HomePages {
 
     private void renderCalendar(String error) {
         if (calList == null) return;
+        renderMonth();
         calList.removeAllViews();
         calSub.setText(new SimpleDateFormat("EEEE, MMMM d", Locale.ENGLISH).format(new Date())
                 + (calError != null ? "  ·  " + calError : ""));
