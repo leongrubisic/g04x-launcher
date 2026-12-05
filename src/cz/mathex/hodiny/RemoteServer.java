@@ -346,6 +346,14 @@ final class RemoteServer {
         });
     }
 
+    static boolean speaking() {
+        try {
+            return tts != null && tts.isSpeaking();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     static void speak(Context c, final String text) {
         if (text == null || text.trim().length() == 0) return;
         if (tts == null) {

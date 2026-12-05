@@ -1,0 +1,250 @@
+package cz.mathex.hodiny;
+
+import android.content.Context;
+import android.media.AudioFormat;
+import android.media.AudioRecord;
+import android.media.MediaRecorder;
+import android.os.Handler;
+import android.os.Looper;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * Owns the microphone while the voice assistant is on: listens for the wake phrase, then for one command,
+ * all offline (Vosk). Every audio block is also given to the clap detector, so claps keep working.
+ */
+final class VoiceListener {
+    interface Listener {
+        void onWake();
+
+        void onPartial(String text);
+
+        void onCommand(String text);
+
+        void onTimeout();
+
+        /** The speech model couldn't be loaded (e.g. not enough memory). */
+        void onFailed(String why);
+    }
+
+    static final String[] WAKE_PHRASES = {"hey clock", "okay clock", "hello clock", "computer"};
+    private static final int RATE = 16000, BLOCK = 512;
+    private static final long COMMAND_MAX = 8000, SILENCE_GIVE_UP = 4500;
+
+    private static long model;          // loaded once and kept (loading takes a few seconds)
+    private static String modelPath;
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Context ctx;
+    private final Listener listener;
+    private final ClapDetector clap;
+    private final String wake;
+    private volatile boolean running, listenNow;
+    private Thread thread;
+
+    VoiceListener(Context c, Listener l, ClapDetector clap, String wakePhrase) {
+        ctx = c.getApplicationContext();
+        listener = l;
+        this.clap = clap;
+        wake = wakePhrase;
+    }
+
+    static String wakePhrase(Context c) {
+        int i = Prefs.get(c).getInt("voice_wake", 0);
+        return WAKE_PHRASES[i >= 0 && i < WAKE_PHRASES.length ? i : 0];
+    }
+
+    void start() {
+        if (running) return;
+        running = true;
+        thread = new Thread(new Runnable() {
+            public void run() {
+                loop();
+            }
+        }, "voice");
+        thread.start();
+    }
+
+    void stop() {
+        running = false;
+        if (thread != null) thread.interrupt();
+        thread = null;
+    }
+
+    /** Skip the wake phrase and listen for a command now (tap or clap). */
+    void listenNow() {
+        listenNow = true;
+    }
+
+    /** Frees the speech model (when the assistant is switched off). */
+    static synchronized void release() {
+        if (model != 0) Vosk.modelFree(model);
+        model = 0;
+        modelPath = null;
+    }
+
+    private static synchronized long model(Context c) {
+        String path = VoiceModel.dir(c).getAbsolutePath();
+        if (model != 0 && path.equals(modelPath)) return model;
+        release();
+        model = Vosk.modelNew(path);
+        modelPath = model != 0 ? path : null;
+        return model;
+    }
+
+    private static String grammar(String... words) {
+        JSONArray a = new JSONArray();
+        for (String w : words) a.put(w);
+        a.put("[unk]");
+        return a.toString();
+    }
+
+    private static String text(String json, String key) {
+        try {
+            return new JSONObject(json).optString(key, "").replace("[unk]", "").trim();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private void post(Runnable r) {
+        main.post(r);
+    }
+
+    private void loop() {
+        AudioRecord rec = null;
+        long wakeRec = 0, cmdRec = 0;
+        try {
+            final long m = Vosk.load() ? model(ctx) : 0;
+            if (m == 0) {
+                post(new Runnable() {
+                    public void run() {
+                        listener.onFailed(Vosk.load() ? "the speech model could not be loaded" : "speech library missing");
+                    }
+                });
+                // keep claps working without speech
+                if (clap != null) runClapsOnly();
+                return;
+            }
+            wakeRec = Vosk.recognizerNew(m, RATE, grammar(wake));
+            cmdRec = Vosk.recognizerNew(m, RATE, grammar(VoiceCommands.VOCAB));
+
+            int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+            rec = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT, Math.max(min, BLOCK * 16));
+            if (rec.getState() != AudioRecord.STATE_INITIALIZED) return;
+            rec.startRecording();
+            short[] buf = new short[BLOCK];
+            boolean command = false;
+            long cmdStart = 0, lastHeard = 0;
+            String lastPartial = "";
+            while (running) {
+                int n = rec.read(buf, 0, BLOCK);
+                if (n <= 0) continue;
+                if (clap != null) clap.feed(buf, n);
+                long now = System.currentTimeMillis();
+                if (RemoteServer.speaking()) { // don't listen to our own voice
+                    if (!command) Vosk.reset(wakeRec);
+                    continue;
+                }
+                if (!command && listenNow) {
+                    listenNow = false;
+                    command = true;
+                    cmdStart = lastHeard = now;
+                    lastPartial = "";
+                    Vosk.reset(cmdRec);
+                    post(new Runnable() {
+                        public void run() {
+                            listener.onWake();
+                        }
+                    });
+                    continue;
+                }
+                if (!command) {
+                    boolean done = Vosk.acceptWaveform(wakeRec, buf, n);
+                    String heard = done ? text(Vosk.result(wakeRec), "text") : text(Vosk.partialResult(wakeRec), "partial");
+                    if (heard.contains(wake)) {
+                        Vosk.reset(wakeRec);
+                        Vosk.reset(cmdRec);
+                        command = true;
+                        cmdStart = lastHeard = now;
+                        lastPartial = "";
+                        post(new Runnable() {
+                            public void run() {
+                                listener.onWake();
+                            }
+                        });
+                    }
+                    continue;
+                }
+                // listening for a command
+                boolean done = Vosk.acceptWaveform(cmdRec, buf, n);
+                final String said;
+                if (done) {
+                    said = text(Vosk.result(cmdRec), "text");
+                } else {
+                    String p = text(Vosk.partialResult(cmdRec), "partial");
+                    if (p.length() > 0 && !p.equals(lastPartial)) {
+                        lastPartial = p;
+                        lastHeard = now;
+                        final String pp = p;
+                        post(new Runnable() {
+                            public void run() {
+                                listener.onPartial(pp);
+                            }
+                        });
+                    }
+                    if (now - cmdStart < COMMAND_MAX && now - lastHeard < SILENCE_GIVE_UP) continue;
+                    said = text(Vosk.finalResult(cmdRec), "text");
+                }
+                if (said.length() == 0 && done && now - cmdStart < COMMAND_MAX && now - lastHeard < SILENCE_GIVE_UP) continue;
+                command = false;
+                Vosk.reset(cmdRec);
+                Vosk.reset(wakeRec);
+                post(new Runnable() {
+                    public void run() {
+                        if (said.length() > 0) listener.onCommand(said);
+                        else listener.onTimeout();
+                    }
+                });
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (rec != null) {
+                try {
+                    rec.stop();
+                } catch (Exception ignored) {
+                }
+                rec.release();
+            }
+            if (wakeRec != 0) Vosk.recognizerFree(wakeRec);
+            if (cmdRec != 0) Vosk.recognizerFree(cmdRec);
+        }
+    }
+
+    private void runClapsOnly() {
+        AudioRecord rec = null;
+        try {
+            int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+            rec = new AudioRecord(MediaRecorder.AudioSource.MIC, RATE, AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT, Math.max(min, BLOCK * 8));
+            if (rec.getState() != AudioRecord.STATE_INITIALIZED) return;
+            rec.startRecording();
+            short[] buf = new short[BLOCK];
+            while (running) {
+                int n = rec.read(buf, 0, BLOCK);
+                if (n > 0) clap.feed(buf, n);
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (rec != null) {
+                try {
+                    rec.stop();
+                } catch (Exception ignored) {
+                }
+                rec.release();
+            }
+        }
+    }
+}

@@ -15,6 +15,7 @@ import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
+import android.media.AudioManager;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
@@ -609,19 +610,30 @@ public class MainActivity extends Activity {
         updateBulb();
     }
 
-    /** Tlesknutí (2× světlo, 3× play/pauza) – jen když je zapnuté v nastavení a je povolený mikrofon. */
+    private VoiceListener voice;
+
+    /** Microphone: the voice assistant (which also hears claps), or claps alone, as set in Settings. */
     private void startClap() {
         if (clap != null) clap.stop();
         clap = null;
-        if (!Prefs.clapEnabled(this)) return;
-        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return;
-        clap = new ClapDetector(new ClapDetector.Listener() {
+        if (voice != null) voice.stop();
+        voice = null;
+        boolean mic = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+        if (!mic) return;
+        ClapDetector.Listener cl = new ClapDetector.Listener() {
             public void onClaps(int count) {
-                if (standbyOn && sbFace.poke(StandbyFace.POKE_CLAP)) { /* Očička se leknou, ale nebudí */ }
+                if (standbyOn && sbFace.poke(StandbyFace.POKE_CLAP)) { /* the Eyes face flinches but doesn't wake */ }
                 clapAction(count);
             }
-        });
-        clap.start();
+        };
+        if (Voice.enabled(this) && VoiceModel.ready(this)) {
+            voice = new VoiceListener(this, voiceListener, Prefs.clapEnabled(this) ? new ClapDetector(cl) : null,
+                    VoiceListener.wakePhrase(this));
+            voice.start();
+        } else if (Prefs.clapEnabled(this)) {
+            clap = new ClapDetector(cl);
+            clap.start();
+        }
     }
 
     private void clapAction(int count) {
@@ -648,6 +660,10 @@ public class MainActivity extends Activity {
                 }
                 if (standbyOn) setStandby(false);
                 break;
+            case ClapActions.LISTEN:
+                if (voice != null) voice.listenNow();
+                else msg = "voice assistant is off";
+                break;
             case ClapActions.SAY:
                 lastTouch = System.currentTimeMillis();
                 if (nightDimmed) { // so you can also read it
@@ -661,6 +677,136 @@ public class MainActivity extends Activity {
                 return;
         }
         if (msg != null) android.widget.Toast.makeText(this, claps + "  " + msg, android.widget.Toast.LENGTH_SHORT).show();
+    }
+
+    // ================================================================== voice assistant
+    private LinearLayout voiceCard;
+    private TextView voiceText, voiceHint;
+    private final Runnable hideVoice = new Runnable() {
+        public void run() {
+            if (voiceCard != null) voiceCard.setVisibility(View.GONE);
+        }
+    };
+
+    private void showVoice(String text, String hint, int color, long hideAfter) {
+        if (voiceCard == null) {
+            voiceCard = Ui.box(this, true);
+            voiceCard.setGravity(Gravity.CENTER_HORIZONTAL);
+            voiceCard.setBackground(Ui.round(Ui.TILE_PRESSED, px(.05f)));
+            voiceCard.setPadding(px(.05f), px(.03f), px(.05f), px(.03f));
+            voiceText = Ui.text(this, "", .06f, Ui.INK);
+            voiceText.setTypeface(Ui.medium());
+            voiceText.setGravity(Gravity.CENTER);
+            voiceText.setMaxLines(3);
+            voiceCard.addView(voiceText);
+            voiceHint = Ui.text(this, "", .034f, Ui.DIM);
+            voiceHint.setGravity(Gravity.CENTER);
+            voiceHint.setSingleLine(true);
+            voiceHint.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            voiceCard.addView(voiceHint, Ui.top(this, .01f));
+            voiceCard.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    hideVoice.run();
+                }
+            });
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+            lp.leftMargin = lp.rightMargin = px(.08f);
+            lp.bottomMargin = px(.06f);
+            rootView.addView(voiceCard, lp);
+        }
+        voiceText.setText(text);
+        voiceText.setTextColor(color);
+        voiceHint.setText(hint);
+        voiceHint.setVisibility(hint.length() > 0 ? View.VISIBLE : View.GONE);
+        voiceCard.setVisibility(View.VISIBLE);
+        voiceCard.bringToFront();
+        h.removeCallbacks(hideVoice);
+        if (hideAfter > 0) h.postDelayed(hideVoice, hideAfter);
+    }
+
+    /** Lowers music while listening (players that honour audio focus duck or pause). */
+    @SuppressWarnings("deprecation")
+    private void duck(boolean on) {
+        AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+        if (on) am.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
+        else am.abandonAudioFocus(null);
+    }
+
+    private final VoiceListener.Listener voiceListener = new VoiceListener.Listener() {
+        public void onWake() {
+            lastTouch = System.currentTimeMillis();
+            if (nightDimmed) {
+                nightDimmed = false;
+                standbySince = System.currentTimeMillis();
+                applyBrightness();
+            }
+            duck(true);
+            Sounds.play(MainActivity.this, Sounds.TAP);
+            showVoice("Listening…", "e.g. \"what's the weather\" or \"set an alarm for seven\"", Ui.AMBER, 9000);
+        }
+
+        public void onPartial(String text) {
+            lastTouch = System.currentTimeMillis();
+            showVoice(text, "", Ui.SOFT, 9000);
+        }
+
+        public void onCommand(String text) {
+            duck(false);
+            lastTouch = System.currentTimeMillis();
+            VoiceCommands.Command c = VoiceCommands.parse(text);
+            String[] reply = Voice.run(MainActivity.this, c);
+            showVoice(reply[0], "heard: " + c.heard, Ui.INK, 7000);
+            if (reply.length > 1 && Prefs.get(MainActivity.this).getBoolean("voice_speak", true))
+                RemoteServer.speak(MainActivity.this, reply[1]);
+        }
+
+        public void onTimeout() {
+            duck(false);
+            hideVoice.run();
+        }
+
+        public void onFailed(String why) {
+            showVoice("Voice assistant unavailable", why, Ui.DIM, 6000);
+        }
+    };
+
+    /** Voice commands that act on the home screen itself; true if handled here. */
+    boolean voiceUi(VoiceCommands.Type t) {
+        switch (t) {
+            case STANDBY:
+                h.postDelayed(new Runnable() {
+                    public void run() {
+                        setStandby(true);
+                    }
+                }, 2500);
+                return true;
+            case SHOW_HOME:
+                if (standbyOn) setStandby(false);
+                pager.setPage(0, true);
+                return true;
+            case SHOW_CALENDAR:
+                if (standbyOn) setStandby(false);
+                pager.setPage(1, true);
+                return true;
+            case SHOW_WEATHER:
+                if (standbyOn) setStandby(false);
+                pager.setPage(2, true);
+                return true;
+            case STOP:
+                if (mc != null && isPlaying(mc)) mc.getTransportControls().pause();
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /** After a voice command changed alarms. */
+    void voiceRefresh() {
+        updateAlarm();
+    }
+
+    String nextEventText() {
+        return pages != null ? pages.nextEventText() : null;
     }
 
     @Override
@@ -709,6 +855,8 @@ public class MainActivity extends Activity {
         if (sensors != null) sensors.unregisterListener(sensorListener);
         if (clap != null) clap.stop();
         clap = null;
+        if (voice != null) voice.stop();
+        voice = null;
     }
 
     @Override

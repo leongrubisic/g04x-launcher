@@ -65,55 +65,9 @@ final class ClapDetector {
             if (rec.getState() != AudioRecord.STATE_INITIALIZED) return;
             rec.startRecording();
             short[] buf = new short[BLOCK];
-            double bg = 300; // hladina hluku pozadí (RMS), pomalu se přizpůsobuje
-            long lastClap = 0, cooldownUntil = 0;
-            int loudBlocks = 0, count = 0;
             while (running) {
                 int n = rec.read(buf, 0, BLOCK);
-                if (n <= 0) continue;
-                int peak = 0;
-                double sum = 0;
-                for (int i = 0; i < n; i++) {
-                    int v = Math.abs(buf[i]);
-                    if (v > peak) peak = v;
-                    sum += (double) buf[i] * buf[i];
-                }
-                double rms = Math.sqrt(sum / n);
-                lastBg = (int) bg;
-                lastPeak = peak;
-                long now = System.currentTimeMillis();
-                // série skončila: od posledního tlesknutí uběhlo 0,9 s bez dalšího
-                if (count > 0 && now - lastClap > 900) {
-                    final int c = Math.min(4, count);
-                    count = 0;
-                    if (c >= 2) {
-                        cooldownUntil = now + 1200;
-                        main.post(new Runnable() {
-                            public void run() {
-                                listener.onClaps(c);
-                            }
-                        });
-                    }
-                }
-                // citlivější: nižší absolutní práh i poměr k pozadí (v2.9: 9000 a ×5)
-                boolean loud = strict ? peak > 12000 && rms > bg * 6 : peak > 5500 && rms > bg * 3.5;
-                if (loud) {
-                    loudBlocks++;
-                } else {
-                    // tlesknutí je krátké: nejvýš 3 hlasité bloky (~96 ms, i s ozvěnou); delší zvuk (hudba, řeč) se ignoruje
-                    if (loudBlocks >= 1 && loudBlocks <= 3 && now > cooldownUntil) {
-                        long gap = now - lastClap;
-                        if (count > 0 && gap > 150 && gap <= 900) {
-                            count++; // další tlesknutí v sérii
-                        } else if (count == 0 || gap > 900) {
-                            count = 1; // začátek nové série
-                        }
-                        if (gap > 150) lastClap = now;
-                    }
-                    loudBlocks = 0;
-                    bg = bg + (rms - bg) * 0.02; // pozadí se učí jen z tichých bloků
-                    if (bg < 50) bg = 50;
-                }
+                if (n > 0) feed(buf, n);
             }
         } catch (Exception ignored) {
         } finally {
@@ -124,6 +78,57 @@ final class ClapDetector {
                 }
                 rec.release();
             }
+        }
+    }
+
+    // detection state (used by our own loop, or fed by the voice listener, which owns the mic then)
+    private double bg = 300; // background noise level (RMS), adapts slowly
+    private long lastClap = 0, cooldownUntil = 0;
+    private int loudBlocks = 0, count = 0;
+
+    /** Analyse one block of 16 kHz mono audio (any length; ~32 ms blocks work best). */
+    void feed(short[] buf, int n) {
+        int peak = 0;
+        double sum = 0;
+        for (int i = 0; i < n; i++) {
+            int v = Math.abs(buf[i]);
+            if (v > peak) peak = v;
+            sum += (double) buf[i] * buf[i];
+        }
+        double rms = Math.sqrt(sum / n);
+        lastBg = (int) bg;
+        lastPeak = peak;
+        long now = System.currentTimeMillis();
+        // series ended: 0.9 s since the last clap without another
+        if (count > 0 && now - lastClap > 900) {
+            final int c = Math.min(4, count);
+            count = 0;
+            if (c >= 2) {
+                cooldownUntil = now + 1200;
+                main.post(new Runnable() {
+                    public void run() {
+                        listener.onClaps(c);
+                    }
+                });
+            }
+        }
+        boolean loud = strict ? peak > 12000 && rms > bg * 6 : peak > 5500 && rms > bg * 3.5;
+        if (loud) {
+            loudBlocks++;
+        } else {
+            // a clap is short: at most 3 loud blocks (~96 ms, echo included); longer sounds (music, speech) are ignored
+            if (loudBlocks >= 1 && loudBlocks <= 3 && now > cooldownUntil) {
+                long gap = now - lastClap;
+                if (count > 0 && gap > 150 && gap <= 900) {
+                    count++;
+                } else if (count == 0 || gap > 900) {
+                    count = 1;
+                }
+                if (gap > 150) lastClap = now;
+            }
+            loudBlocks = 0;
+            bg = bg + (rms - bg) * 0.02; // background learns only from quiet blocks
+            if (bg < 50) bg = 50;
         }
     }
 }

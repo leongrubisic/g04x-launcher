@@ -8,8 +8,8 @@ import java.util.Calendar;
 
 /** What a series of claps does: configurable per count (Settings → Microphone). */
 final class ClapActions {
-    static final int NONE = 0, LIGHT = 1, PLAY_PAUSE = 2, WAKE = 3, SAY = 4;
-    static final String[] LABELS = {"Nothing", "Light", "Play/pause", "Wake screen", "Say time"};
+    static final int NONE = 0, LIGHT = 1, PLAY_PAUSE = 2, WAKE = 3, SAY = 4, LISTEN = 5;
+    static final String[] LABELS = {"Nothing", "Light", "Play/pause", "Wake screen", "Say time", "Listen"};
 
     // during a ringing alarm
     static final int A_NONE = 0, A_SNOOZE = 1, A_STOP = 2;

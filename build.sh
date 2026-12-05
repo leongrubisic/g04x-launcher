@@ -17,6 +17,12 @@ if [ -f connect/out/libgolibrespot.so ]; then
   cp connect/out/libgolibrespot.so build/native/lib/armeabi-v7a/
   (cd build/native && aapt add ../unsigned.apk lib/armeabi-v7a/libgolibrespot.so >/dev/null)
 fi
+# Offline speech (Vosk) + our JNI bridge (native/voskjni.c, see native/build.sh)
+if [ -f lib/armeabi-v7a/libvosk.so ] && [ -f lib/armeabi-v7a/libhodinyvosk.so ]; then
+  mkdir -p build/native/lib/armeabi-v7a
+  cp lib/armeabi-v7a/libvosk.so lib/armeabi-v7a/libhodinyvosk.so build/native/lib/armeabi-v7a/
+  (cd build/native && aapt add ../unsigned.apk lib/armeabi-v7a/libvosk.so lib/armeabi-v7a/libhodinyvosk.so >/dev/null)
+fi
 zipalign -f 4 build/unsigned.apk build/aligned.apk
 
 # stejný klíč = aktualizace přes `adb install -r` bez odinstalace

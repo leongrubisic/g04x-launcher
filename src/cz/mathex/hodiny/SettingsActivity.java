@@ -22,9 +22,9 @@ import org.json.JSONArray;
  * Nastavení na celou obrazovku: vlevo sekce, vpravo jejich obsah. Ukládá se hned (bez tlačítka Uložit).
  */
 public class SettingsActivity extends BaseActivity {
-    private static final String[] SECTIONS = {"Look", "Alarm", "Spotify", "Weather", "Calendar", "Light", "Microphone", "System"};
+    private static final String[] SECTIONS = {"Look", "Alarm", "Spotify", "Weather", "Calendar", "Light", "Voice", "Microphone", "System"};
     private static final int[] ICONS = {R.drawable.w_moon, R.drawable.ic_alarm, R.drawable.ic_music, R.drawable.w_partly, R.drawable.ic_calendar, R.drawable.ic_bulb,
-            R.drawable.ic_music, R.drawable.ic_settings};
+            R.drawable.ic_mic, R.drawable.ic_music, R.drawable.ic_settings};
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private LinearLayout nav, content;
@@ -117,7 +117,8 @@ public class SettingsActivity extends BaseActivity {
             case 3: weather(); break;
             case 4: calendar(); break;
             case 5: light(); break;
-            case 6: mic(); break;
+            case 6: voice(); break;
+            case 7: mic(); break;
             default: system(); break;
         }
     }
@@ -736,6 +737,86 @@ public class SettingsActivity extends BaseActivity {
                         + "\n(a clap needs a peak above 5500, during an alarm above 12000)");
             }
         });
+    }
+
+    // ------------------------------------------------------------------ voice assistant
+    private void voice() {
+        final android.content.SharedPreferences sp = Prefs.get(this);
+        heading("Voice assistant");
+        toggle("Voice assistant", "voice", false, new Runnable() {
+            public void run() {
+                if (Voice.enabled(SettingsActivity.this)) {
+                    if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
+                        requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 7);
+                    if (!VoiceModel.ready(SettingsActivity.this)) VoiceModel.download(SettingsActivity.this, new Runnable() {
+                        public void run() {
+                            render();
+                        }
+                    });
+                } else {
+                    VoiceListener.release();
+                }
+                render();
+            }
+        });
+        note("Works offline: speech is recognised on the clock and never sent anywhere. English only.");
+        liveText(new Runnable() {
+            public void run() {
+                live.setText(VoiceModel.status(SettingsActivity.this)
+                        + (Vosk.load() ? "" : "\nspeech library failed to load on this device"));
+            }
+        });
+        if (Voice.enabled(this) && !VoiceModel.ready(this) && VoiceModel.progress < 0) {
+            action("⬇  Download speech model (~40 MB)", Ui.AMBER, new Runnable() {
+                public void run() {
+                    VoiceModel.download(SettingsActivity.this, new Runnable() {
+                        public void run() {
+                            render();
+                        }
+                    });
+                    render();
+                }
+            });
+        }
+
+        heading("Wake phrase");
+        String[] names = new String[VoiceListener.WAKE_PHRASES.length];
+        for (int i = 0; i < names.length; i++) {
+            String w = VoiceListener.WAKE_PHRASES[i];
+            names[i] = Character.toUpperCase(w.charAt(0)) + w.substring(1);
+        }
+        choices(names, sp.getInt("voice_wake", 0), new Pick() {
+            public void pick(int i) {
+                sp.edit().putInt("voice_wake", i).apply();
+                render();
+            }
+        });
+        note("You can also start listening with claps: Microphone → set 2, 3 or 4 claps to \"Listen\".");
+
+        heading("Answers");
+        toggle("Answer out loud", "voice_speak", true, null);
+        boolean tts = !getPackageManager().queryIntentServices(new android.content.Intent("android.intent.action.TTS_SERVICE"), 0).isEmpty();
+        note(tts ? "Answers are spoken with the system's text-to-speech voice and also shown on screen."
+                : "No text-to-speech voice is installed, so answers are only shown on screen. "
+                + "Install \"eSpeak NG\" or \"RHVoice\" from F-Droid to hear them.");
+
+        heading("Things you can say");
+        note("\"What time is it\"  ·  \"What's the weather\"  ·  \"Weather tomorrow\"\n"
+                + "\"Set an alarm for seven thirty\"  ·  \"…every day\" / \"…on weekdays\"\n"
+                + "\"When is my alarm\"  ·  \"Cancel the alarm\"  ·  \"Set a timer for ten minutes\"\n"
+                + "\"Play the radio\"  ·  \"Stop\"  ·  \"Volume up\" / \"Volume five\"\n"
+                + "\"Light on\" / \"Light off\"  ·  \"Show the weather\"  ·  \"What's on my calendar\"  ·  \"Good night\"");
+        note("A timer uses the alarm's snooze slot, so it replaces a snoozed alarm.");
+
+        if (VoiceModel.ready(this) && !Voice.enabled(this)) {
+            action("Delete speech model", Ui.SOFT, new Runnable() {
+                public void run() {
+                    VoiceListener.release();
+                    VoiceModel.delete(SettingsActivity.this);
+                    render();
+                }
+            });
+        }
     }
 
     // ------------------------------------------------------------------ spotify connect

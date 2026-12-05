@@ -266,6 +266,20 @@ final class HomePages {
         return null;
     }
 
+    /** "Dentist, tomorrow at 14:00" for the next upcoming event, or null. */
+    String nextEventText() {
+        long now = System.currentTimeMillis();
+        for (CalendarFeed.Event e : events) {
+            if (e.end <= now) continue;
+            Calendar today = Calendar.getInstance();
+            String day = dayLabel(e.start, today, new SimpleDateFormat("EEEE", Locale.ENGLISH));
+            if (e.start < now) return e.title + ", happening now";
+            return e.title + ", " + day.toLowerCase(Locale.ENGLISH)
+                    + (e.allDay ? "" : " at " + new SimpleDateFormat("H:mm", Locale.ENGLISH).format(new Date(e.start)));
+        }
+        return null;
+    }
+
     // ================================================================== weather page (from the shared weather model)
     private ImageView wNowIcon;
     private TextView wNowTemp, wNowDesc, wNowDetails;
