@@ -592,6 +592,21 @@ final class HomePages {
     }
 
     /** "Dentist, tomorrow at 14:00" for the next upcoming event, or null. */
+    /** Today's events as spoken phrases ("Dentist at 9:30"), for the morning summary. */
+    List<String> todaySpoken() {
+        Calendar d = Calendar.getInstance();
+        d.set(Calendar.HOUR_OF_DAY, 0);
+        d.set(Calendar.MINUTE, 0);
+        d.set(Calendar.SECOND, 0);
+        d.set(Calendar.MILLISECOND, 0);
+        List<String> out = new ArrayList<>();
+        for (CalendarFeed.Event e : eventsOn(d.getTimeInMillis())) {
+            if (!e.allDay && e.end < System.currentTimeMillis()) continue;
+            out.add(e.title + (e.allDay ? "" : " at " + new SimpleDateFormat("H:mm", Locale.ENGLISH).format(new Date(e.start))));
+        }
+        return out;
+    }
+
     String nextEventText() {
         long now = System.currentTimeMillis();
         for (CalendarFeed.Event e : events) {
@@ -680,6 +695,8 @@ final class HomePages {
             if (m.optString("rain").length() > 0) det.add(m.getString("rain"));
             det.add("sunrise " + m.optString("sunrise") + " · sunset " + m.optString("sunset"));
             android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(TextUtils.join("  ·  ", det));
+            String sea = Sea.line(a);
+            if (sea != null) sb.append("\n🌊 ").append(sea);
             for (Warnings.Warning w : Warnings.active(a)) {
                 sb.append("\n");
                 int st = sb.length();

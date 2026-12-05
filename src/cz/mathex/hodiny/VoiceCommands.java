@@ -10,7 +10,7 @@ import java.util.Map;
 final class VoiceCommands {
     enum Type {
         TIME, WEATHER, ALARM_SET, ALARM_QUERY, ALARM_CANCEL, TIMER, STOP, PLAY_RADIO, PLAY_MUSIC, PAUSE, NEXT, PREVIOUS,
-        SLEEP_TIMER, VOLUME, STANDBY, SHOW_CALENDAR, SHOW_WEATHER, SHOW_HOME, CALENDAR_NEXT, THANKS, UNKNOWN
+        SLEEP_TIMER, SEA, MORNING, VOLUME, STANDBY, SHOW_CALENDAR, SHOW_WEATHER, SHOW_HOME, CALENDAR_NEXT, THANKS, UNKNOWN
     }
 
     static final class Command {
@@ -35,7 +35,7 @@ final class VoiceCommands {
             + "cancel delete remove turn off stop pause play resume radio music volume louder quieter softer down max maximum "
             + "switch go sleep standby good night screen morning evening afternoon tonight am pm o'clock oh "
             + "every day weekdays weekend each show calendar agenda next event events home clock when is my what's whats "
-            + "song songs track skip previous back last later after the "
+            + "song songs track skip previous back last later after the sea wind windy waves water summary briefing how "
             + "thank thanks you please and zero one two three four five six seven eight nine ten eleven twelve thirteen "
             + "fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty hundred").split(" ");
 
@@ -170,6 +170,14 @@ final class VoiceCommands {
         List<String> t = tokens(c.heard);
         if (t.isEmpty()) return c;
 
+        if (phrase(t, "good morning") || has(t, "summary", "briefing")) {
+            c.type = Type.MORNING;
+            return c;
+        }
+        if (has(t, "sea", "waves", "wind", "windy") && !has(t, "alarm", "timer")) {
+            c.type = Type.SEA;
+            return c;
+        }
         if (has(t, "thank", "thanks")) {
             c.type = Type.THANKS;
             return c;

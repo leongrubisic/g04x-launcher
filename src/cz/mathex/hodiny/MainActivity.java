@@ -731,10 +731,14 @@ public class MainActivity extends Activity {
             showVoice(text, "", Ui.SOFT, 9000);
         }
 
-        public void onCommand(String text) {
+        public void onCommand(String text, final String free) {
             duck(false);
             lastTouch = System.currentTimeMillis();
             VoiceCommands.Command c = VoiceCommands.parse(text);
+            if (c.type == VoiceCommands.Type.UNKNOWN && free.trim().length() > 0 && Ai.enabled(MainActivity.this)) {
+                askAi(free.trim());
+                return;
+            }
             String[] reply = Voice.run(MainActivity.this, c);
             showVoice(reply[0], "heard: " + c.heard, Ui.INK, 7000);
             if (reply.length > 1 && Prefs.get(MainActivity.this).getBoolean("voice_speak", true))
@@ -750,6 +754,22 @@ public class MainActivity extends Activity {
             showVoice("Voice assistant unavailable", why, Ui.DIM, 6000);
         }
     };
+
+    /** A question the commands don't cover → Groq; the answer is shown and spoken. */
+    private void askAi(final String q) {
+        showVoice("Thinking…", "\u201c" + q + "\u201d", Ui.AMBER, 30000);
+        new Thread(new Runnable() {
+            public void run() {
+                final String a = Ai.ask(MainActivity.this, q);
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        showVoice(a, "you: " + q, Ui.INK, Math.max(8000, a.length() * 80));
+                        if (Prefs.get(MainActivity.this).getBoolean("voice_speak", true)) RemoteServer.speak(MainActivity.this, a);
+                    }
+                });
+            }
+        }).start();
+    }
 
     /** Voice commands that act on the home screen itself; true if handled here. */
     boolean voiceUi(VoiceCommands.Type t) {
@@ -785,6 +805,13 @@ public class MainActivity extends Activity {
     void voiceRefresh() {
         updateAlarm();
         updateMedia();
+    }
+
+    /** Today's calendar from the live home screen (empty when it isn't running). */
+    static java.util.List<String> todayEvents() {
+        MainActivity a = current != null ? current.get() : null;
+        if (a == null || a.pages == null) return new java.util.ArrayList<>();
+        return a.pages.todaySpoken();
     }
 
     String nextEventText() {
@@ -921,7 +948,12 @@ public class MainActivity extends Activity {
     private void updateSbWeather() {
         if (sbWeather == null) return;
         java.util.List<Warnings.Warning> warn = Warnings.active(this);
-        if (warn.isEmpty()) {
+        String wind = Sea.strongText(this);
+        if (warn.isEmpty() && wind != null) {
+            sbWarn.setText("💨 " + wind);
+            sbWarn.setTextColor(isDark() ? Ui.FAINT : Ui.SOFT);
+            sbWarn.setVisibility(View.VISIBLE);
+        } else if (warn.isEmpty()) {
             sbWarn.setVisibility(View.GONE);
         } else {
             Warnings.Warning w = warn.get(0);
@@ -1383,6 +1415,7 @@ public class MainActivity extends Activity {
                     js = null;
                 }
                 Warnings.refresh(MainActivity.this, false); // DHMZ warnings, at most every 30 min
+                Sea.refresh(MainActivity.this, false); // waves and wind, at most hourly
                 final String result = js;
                 runOnUiThread(new Runnable() {
                     public void run() {

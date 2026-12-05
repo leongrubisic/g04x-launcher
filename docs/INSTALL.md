@@ -162,14 +162,14 @@ adb -s 192.168.1.107:5555 shell setprop persist.adb.tcp.port 5555
 Download the latest `Hodiny-x.y.apk` from this repo's **Releases**, then:
 
 ```bat
-tools\windows\install-hodiny.bat Hodiny-4.0.apk 192.168.1.107
+tools\windows\install-hodiny.bat Hodiny-4.1.apk 192.168.1.107
 ```
 
 It installs the app, makes it the home screen and grants: microphone, music control (notification listener),
 showing the alarm over other apps, self-update. Manual equivalent:
 
 ```bat
-adb install -r Hodiny-4.0.apk
+adb install -r Hodiny-4.1.apk
 adb shell cmd package set-home-activity cz.mathex.hodiny/.MainActivity
 adb shell pm grant cz.mathex.hodiny android.permission.RECORD_AUDIO
 adb shell cmd notification allow_listener cz.mathex.hodiny/cz.mathex.hodiny.MediaListener
@@ -198,6 +198,7 @@ whitelists Hodiny, pre-compiles it, sets density 160. `clock-untune.bat` undoes 
   `adb shell settings put secure tts_default_synth com.github.olga_yakovleva.rhvoice.android`
   (eSpeak NG alternative: `com.reecedunn.espeak`).
 * **Voice assistant:** ⚙ Settings → Voice → download the offline model (~40 MB, English). Say "hey clock".
+* **AI answers:** free key at console.groq.com → API Keys, paste it in the web panel (Settings → AI key).
 * **Croatian holidays** are built in – no calendar file needed.
 * **"Hey Google"** is not possible – Google Assistant doesn't run on this ROM.
 

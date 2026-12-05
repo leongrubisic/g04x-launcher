@@ -449,6 +449,15 @@ public class SettingsActivity extends BaseActivity {
                 }
             });
         }
+        heading("Morning summary");
+        toggle("Read a summary when you stop the alarm", "morning_summary", true, null);
+        note("Time, weather, warnings, sea and wind, and today's calendar – then the radio, if one is set. "
+                + "Say \"good morning\" to hear it any time.");
+        action("Hear it now", Ui.TILE, new Runnable() {
+            public void run() {
+                RemoteServer.speak(SettingsActivity.this, Morning.text(SettingsActivity.this));
+            }
+        });
         heading("Alarm sound");
         final int[] fades = {0, 30, 60, 120};
         int fs = 2;
@@ -577,6 +586,19 @@ public class SettingsActivity extends BaseActivity {
         note("DHMZ: official Croatian service – current conditions from the nearest station (within 60 km) "
                 + "and its 7-day city forecast. Outside Croatia it falls back to Open-Meteo. "
                 + "Open-Meteo: 7 days, worldwide. wttr.in: 3 days, worldwide.");
+
+        heading("Sea and wind");
+        toggle("Show sea and wind", "sea_on", true, new Runnable() {
+            public void run() {
+                sp.edit().putLong("sea_ts", 0).apply();
+                render();
+            }
+        });
+        String seaLine = Sea.line(this);
+        note((seaLine != null ? "Now: " + seaLine + ". " : "Not loaded yet. ")
+                + "Wave height and sea temperature (Open-Meteo Marine) and wind with its Adriatic name – bura, jugo, maestral… "
+                + "Gusts over " + Sea.STRONG_GUST + " km/h in the next 12 h show on standby. Updated hourly."
+                + (sp.getString("sea_error", null) != null ? "\nLast error: " + sp.getString("sea_error", "") : ""));
 
         heading("Weather warnings");
         toggle("Show DHMZ warnings", "warn_on", true, new Runnable() {
@@ -865,9 +887,52 @@ public class SettingsActivity extends BaseActivity {
         note("\"What time is it\"  ·  \"What's the weather\"  ·  \"Weather tomorrow\"\n"
                 + "\"Set an alarm for seven thirty\"  ·  \"…every day\" / \"…on weekdays\"\n"
                 + "\"When is my alarm\"  ·  \"Cancel the alarm\"  ·  \"Set a timer for ten minutes\"\n"
-                + "\"Play the radio\"  ·  \"Stop\"  ·  \"Volume up\" / \"Volume five\"\n"
+                + "\"Play the radio\"  ·  \"Play music\"  ·  \"Next song\"  ·  \"Pause\"  ·  \"Stop\"\n"
+                + "\"Volume up\" / \"Volume five\"  ·  \"Sleep timer thirty minutes\"\n"
+                + "\"How is the sea\"  ·  \"How windy is it\"  ·  \"Good morning\" (the morning summary)\n"
                 + "\"Show the weather\"  ·  \"What's on my calendar\"  ·  \"Good night\"");
         note("A timer uses the alarm's snooze slot, so it replaces a snoozed alarm.");
+
+        heading("AI answers");
+        toggle("Ask an AI when it's not a command", "ai_on", false, new Runnable() {
+            public void run() {
+                render(); // the home screen restarts listening (with the free-speech recogniser) when you go back
+            }
+        });
+        note("Any other question (\"how far is the Moon\", \"what can I cook with rice and eggs\") goes to a free AI at Groq. "
+                + "Only the recognised text is sent, never audio. Get a free key: console.groq.com → API Keys "
+                + "(easiest to paste from the web panel on your phone).");
+        if (sp.getBoolean("ai_on", false)) {
+            field("Groq API key", Ai.key(this), "gsk_…", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, new Saver() {
+                public void save(String v) {
+                    sp.edit().putString("ai_key", v.trim()).apply();
+                }
+            });
+            field("Model", Ai.model(this), Ai.DEFAULT_MODEL, InputType.TYPE_CLASS_TEXT, new Saver() {
+                public void save(String v) {
+                    sp.edit().putString("ai_model", v.trim()).apply();
+                }
+            });
+            if (Ai.enabled(this)) {
+                action("Test: ask \"What is the tallest mountain in Croatia?\"", Ui.TILE, new Runnable() {
+                    public void run() {
+                        Toast.makeText(SettingsActivity.this, "Asking…", Toast.LENGTH_SHORT).show();
+                        new Thread(new Runnable() {
+                            public void run() {
+                                final String a = Ai.ask(SettingsActivity.this, "What is the tallest mountain in Croatia?");
+                                h.post(new Runnable() {
+                                    public void run() {
+                                        Toast.makeText(SettingsActivity.this, a, Toast.LENGTH_LONG).show();
+                                        RemoteServer.speak(SettingsActivity.this, a);
+                                    }
+                                });
+                            }
+                        }).start();
+                    }
+                });
+            }
+            note("Recognition of free questions is rougher than of commands (small offline model) – speak clearly.");
+        }
 
         if (VoiceModel.ready(this) && !Voice.enabled(this)) {
             action("Delete speech model", Ui.SOFT, new Runnable() {
@@ -897,9 +962,11 @@ public class SettingsActivity extends BaseActivity {
             public void onPartial(String text) {
             }
 
-            public void onCommand(String text) {
+            public void onCommand(String text, String free) {
                 VoiceCommands.Command c = VoiceCommands.parse(text);
-                android.widget.Toast.makeText(SettingsActivity.this, "\"" + text + "\" → " + c.type, android.widget.Toast.LENGTH_LONG).show();
+                String msg = "\"" + text + "\" → " + c.type;
+                if (c.type == VoiceCommands.Type.UNKNOWN && free.length() > 0) msg += "\nAI would get: \"" + free + "\"";
+                android.widget.Toast.makeText(SettingsActivity.this, msg, android.widget.Toast.LENGTH_LONG).show();
             }
 
             public void onTimeout() {

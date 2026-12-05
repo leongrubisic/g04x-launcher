@@ -189,7 +189,21 @@ public class RingService extends Service {
         Alarms.clearSnooze(this);
         Alarms.schedule(this);
         stopAll();
-        startRadio(getApplicationContext());
+        final android.content.Context app = getApplicationContext();
+        if (Morning.enabled(app) && alarmId != 0) { // not after a timer or test alarm
+            // after the ringing has let go of the audio: summary first, then the radio
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
+                public void run() {
+                    RemoteServer.speak(app, Morning.text(app), new Runnable() {
+                        public void run() {
+                            startRadio(app);
+                        }
+                    });
+                }
+            }, 1200);
+        } else {
+            startRadio(app);
+        }
     }
 
     /** After the alarm is stopped, play the chosen station (Settings → Alarm). */

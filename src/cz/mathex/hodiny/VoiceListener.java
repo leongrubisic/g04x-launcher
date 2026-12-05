@@ -20,7 +20,8 @@ final class VoiceListener {
 
         void onPartial(String text);
 
-        void onCommand(String text);
+        /** text: from the command vocabulary; free: free speech (only when AI answers are on, else ""). */
+        void onCommand(String text, String free);
 
         void onTimeout();
 
@@ -128,7 +129,7 @@ final class VoiceListener {
 
     private void loop() {
         AudioRecord rec = null;
-        long wakeRec = 0, cmdRec = 0;
+        long wakeRec = 0, cmdRec = 0, freeRec = 0;
         try {
             state = "loading speech model…";
             if (!Vosk.load()) state = "error: speech library failed to load";
@@ -146,6 +147,9 @@ final class VoiceListener {
             }
             wakeRec = Vosk.recognizerNew(m, RATE, wakeGrammar(wake));
             cmdRec = Vosk.recognizerNew(m, RATE, grammar(VoiceCommands.VOCAB));
+            if (Ai.enabled(ctx)) freeRec = Vosk.recognizerNew(m, RATE, null); // any words, for questions to the AI
+            final long cmdMax = freeRec != 0 ? 12000 : COMMAND_MAX;
+            StringBuilder free = new StringBuilder();
 
             int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
             rec = new AudioRecord(MediaRecorder.AudioSource.MIC, RATE, AudioFormat.CHANNEL_IN_MONO,
@@ -183,6 +187,8 @@ final class VoiceListener {
                     cmdStart = lastHeard = now;
                     lastPartial = "";
                     Vosk.reset(cmdRec);
+                    if (freeRec != 0) Vosk.reset(freeRec);
+                    free.setLength(0);
                     post(new Runnable() {
                         public void run() {
                             listener.onWake();
@@ -206,6 +212,8 @@ final class VoiceListener {
                         state = "heard the wake phrase – listening for a command";
                         Vosk.reset(wakeRec);
                         Vosk.reset(cmdRec);
+                        if (freeRec != 0) Vosk.reset(freeRec);
+                        free.setLength(0);
                         command = true;
                         cmdStart = lastHeard = now;
                         lastPartial = "";
@@ -218,6 +226,10 @@ final class VoiceListener {
                     continue;
                 }
                 // listening for a command
+                if (freeRec != 0 && Vosk.acceptWaveform(freeRec, buf, n)) {
+                    String seg = text(Vosk.result(freeRec), "text");
+                    if (seg.length() > 0) free.append(free.length() > 0 ? " " : "").append(seg);
+                }
                 boolean done = Vosk.acceptWaveform(cmdRec, buf, n);
                 final String said;
                 if (done) {
@@ -234,10 +246,16 @@ final class VoiceListener {
                             }
                         });
                     }
-                    if (now - cmdStart < COMMAND_MAX && now - lastHeard < SILENCE_GIVE_UP) continue;
+                    if (now - cmdStart < cmdMax && now - lastHeard < SILENCE_GIVE_UP) continue;
                     said = text(Vosk.finalResult(cmdRec), "text");
                 }
-                if (said.length() == 0 && done && now - cmdStart < COMMAND_MAX && now - lastHeard < SILENCE_GIVE_UP) continue;
+                if (said.length() == 0 && done && now - cmdStart < cmdMax && now - lastHeard < SILENCE_GIVE_UP) continue;
+                if (freeRec != 0) {
+                    String seg = text(Vosk.finalResult(freeRec), "text");
+                    if (seg.length() > 0) free.append(free.length() > 0 ? " " : "").append(seg);
+                    Vosk.reset(freeRec);
+                }
+                final String freeText = free.toString();
                 command = false;
                 lastCommand = said;
                 state = "listening for \"" + wake + "\"";
@@ -245,7 +263,7 @@ final class VoiceListener {
                 Vosk.reset(wakeRec);
                 post(new Runnable() {
                     public void run() {
-                        if (said.length() > 0) listener.onCommand(said);
+                        if (said.length() > 0 || freeText.length() > 0) listener.onCommand(said, freeText);
                         else listener.onTimeout();
                     }
                 });
@@ -263,6 +281,7 @@ final class VoiceListener {
             }
             if (wakeRec != 0) Vosk.recognizerFree(wakeRec);
             if (cmdRec != 0) Vosk.recognizerFree(cmdRec);
+            if (freeRec != 0) Vosk.recognizerFree(freeRec);
         }
     }
 

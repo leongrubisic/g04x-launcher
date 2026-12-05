@@ -388,6 +388,8 @@ final class RemoteServer {
                 }
                 if (p.containsKey("repo")) e.putString("update_repo", p.get("repo").trim());
                 if (p.containsKey("sunrise")) e.putInt("sunrise_min", Math.max(0, Math.min(60, num(p, "sunrise", 15))));
+                if (p.containsKey("aikey") && p.get("aikey").trim().length() > 0)
+                    e.putString("ai_key", p.get("aikey").trim()).putBoolean("ai_on", true);
                 if (p.containsKey("region")) e.putString("warn_region", p.get("region").trim()).putLong("warn_ts", 0);
                 e.apply();
                 refresh();
@@ -428,6 +430,11 @@ final class RemoteServer {
         o.put("calendar", android.text.TextUtils.join("\n", Prefs.calendarUrls(c)));
         o.put("repo", Updater.repo(c));
         o.put("sleep", SleepTimer.minutesLeft());
+        o.put("ai", Ai.enabled(c));
+        String sea = Sea.line(c);
+        o.put("sea", sea != null ? sea : "");
+        String wind = Sea.strongText(c);
+        o.put("wind", wind != null ? wind : "");
         o.put("sunrise", Prefs.get(c).getInt("sunrise_min", 15));
         o.put("region", Warnings.region(c));
         JSONArray warn = new JSONArray();
@@ -465,7 +472,33 @@ final class RemoteServer {
         }
     }
 
+    private static final java.util.Map<String, Runnable> afterSpeech = new java.util.concurrent.ConcurrentHashMap<>();
+    private static int utterances;
+
+    /** Speaks, then runs done on the main thread (also when speaking isn't possible). */
+    static void speak(Context c, final String text, final Runnable done) {
+        if (text == null || text.trim().length() == 0) {
+            if (done != null) MAIN.post(done);
+            return;
+        }
+        final String id = "u" + (++utterances);
+        if (done != null) {
+            afterSpeech.put(id, done);
+            MAIN.postDelayed(new Runnable() { // safety net: no TTS engine / no callback
+                public void run() {
+                    Runnable r = afterSpeech.remove(id);
+                    if (r != null) r.run();
+                }
+            }, 5000 + text.length() * 120L);
+        }
+        speakId(c, text, id);
+    }
+
     static void speak(Context c, final String text) {
+        speak(c, text, null);
+    }
+
+    private static void speakId(Context c, final String text, final String id) {
         if (text == null || text.trim().length() == 0) return;
         if (tts == null) {
             final Context app = c.getApplicationContext();
@@ -473,12 +506,29 @@ final class RemoteServer {
                 public void onInit(int status) {
                     if (status == TextToSpeech.SUCCESS) {
                         tts.setLanguage(Locale.ENGLISH);
-                        tts.speak(text, TextToSpeech.QUEUE_ADD, null, "remote");
+                        tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+                            public void onStart(String u) {
+                            }
+
+                            public void onDone(String u) {
+                                finished(u);
+                            }
+
+                            public void onError(String u) {
+                                finished(u);
+                            }
+                        });
+                        tts.speak(text, TextToSpeech.QUEUE_ADD, null, id);
                     }
                 }
             });
         } else {
-            tts.speak(text, TextToSpeech.QUEUE_ADD, null, "remote");
+            tts.speak(text, TextToSpeech.QUEUE_ADD, null, id);
         }
+    }
+
+    private static void finished(String id) {
+        final Runnable r = id != null ? afterSpeech.remove(id) : null;
+        if (r != null) MAIN.post(r);
     }
 }

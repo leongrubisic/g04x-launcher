@@ -122,6 +122,16 @@ final class Voice {
                     return show("⏮ Previous");
                 case PLAY_RADIO:
                     return radio(a);
+                case SEA: {
+                    String sea = Sea.spoken(a);
+                    if (sea == null) return say("I don't have the sea forecast yet.");
+                    String line = Sea.line(a);
+                    return new String[]{"🌊 " + (line != null ? line : sea), sea};
+                }
+                case MORNING: {
+                    String m = Morning.text(a);
+                    return new String[]{"☀ Good morning", m};
+                }
                 case PLAY_MUSIC:
                     return show(Music.play(a));
                 case SLEEP_TIMER: {

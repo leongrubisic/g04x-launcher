@@ -128,6 +128,7 @@
 <section>
   <h2>Music</h2>
   <div class="now" id="now"></div>
+  <div class="muted" id="sea" style="margin-bottom:10px"></div>
   <div class="row">
     <button onclick="post('music/prev')">⏮</button>
     <button class="primary" onclick="post('music/play')">▶ Play</button>
@@ -171,6 +172,9 @@
   <label class="field" for="calendar">Calendar iCal links (secret addresses, one per line)</label>
   <div class="row"><textarea id="calendar" rows="3" placeholder="https://calendar.google.com/…/basic.ics"></textarea></div>
   <div class="row"><button onclick="saveSetting('calendar')">Save calendars</button></div>
+  <label class="field" for="aikey">AI answers – Groq API key (console.groq.com → API Keys)</label>
+  <div class="row"><input type="text" id="aikey" placeholder="gsk_…" autocomplete="off"><button onclick="saveSetting('aikey')">Save</button></div>
+  <div class="muted" id="aiState" style="margin-top:6px"></div>
   <label class="field" for="region">Warning region (DHMZ / MeteoAlarm)</label>
   <div class="row"><input type="text" id="region" placeholder="Split"><button onclick="saveSetting('region')">Save</button></div>
   <label class="field" for="sunrise">Sunrise screen before alarms</label>
@@ -328,10 +332,13 @@
     document.getElementById('warnings').innerHTML = (s.warnings || []).map(w =>
       `<div class="warn" style="background:${lvl[w.level] || lvl[2]}">⚠ ${esc(w.text)}</div>`).join('');
 
+    document.getElementById('warnings').innerHTML += s.wind ? `<div class="warn" style="background:#5cc8b8">💨 ${esc(s.wind)}</div>` : '';
+    document.getElementById('aiState').textContent = s.ai ? '✓ AI answers are on' : 'AI answers are off';
     const mu = s.music;
     document.getElementById('now').innerHTML = !mu ? '<span class="muted">No music app – install OpenTune on the clock.</span>'
       : (mu.title ? `${mu.playing ? '▶' : '⏸'} <b>${esc(mu.title)}</b>${mu.artist ? ' · ' + esc(mu.artist) : ''} <span class="muted">(${esc(mu.app)})</span>`
                   : `<span class="muted">${esc(mu.app)}${mu.playing ? ' · playing' : ''}</span>`);
+    document.getElementById('sea').textContent = s.sea ? '🌊 ' + s.sea : '';
     document.getElementById('sleepLeft').textContent = s.sleep > 0 ? '☾ Music turns off in ' + s.sleep + ' min' : '';
     if (document.activeElement.id !== 'sleep') {
       const opts = [0, 15, 30, 45, 60, 90];

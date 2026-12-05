@@ -18,6 +18,7 @@ This version is in English with Croatian defaults (Makarska weather, DHMZ, Croat
 - **Weather page**: current conditions, 7 day cards (morning/afternoon/evening, rain, wind, UV), tap a day for 3-hour detail.
   Sources: **DHMZ** (default, nearest station within 60 km), Open-Meteo or wttr.in.
 - **Weather warnings**: official DHMZ yellow/orange/red warnings (via MeteoAlarm) on standby, home and weather page.
+- **Sea and wind**: waves, sea temperature and wind by its Adriatic name (bura, jugo, maestral…); strong gusts show on standby.
 
 **Standby**
 - Starts after the idle time you choose. 16 faces (Classic, Flip, Eyes, Lava, Planets, Bauhaus, Swiss…), weather top-left.
@@ -28,7 +29,8 @@ This version is in English with Croatian defaults (Makarska weather, DHMZ, Croat
 **Alarms**
 - Own alarm engine (foreground service, survives reboots, watchdog re-checks every 30 min).
 - Fade-in, volume, sound choice; snooze with any button or by clapping; auto-snooze twice, then quiet.
-- Optional radio station after you press Stop.
+- **Morning summary** read out loud when you stop the alarm: time, weather, warnings, sea and wind, today's calendar.
+- Optional radio station after that.
 
 **Music**
 - **Radio**: radio-browser.info, most played in Croatia, search, ★ favourites. Own stream reader (ICY, playlists, redirects, slow servers).
@@ -40,6 +42,9 @@ This version is in English with Croatian defaults (Makarska weather, DHMZ, Croat
   Says: *"what time is it"*, *"what's the weather tomorrow"*, *"set an alarm for half past six on weekdays"*,
   *"timer for ten minutes"*, *"play the radio"*, *"play music"*, *"next song"*, *"pause"*, *"sleep timer thirty minutes"*,
   *"volume five"*, *"show calendar"*, *"what's next on my calendar"*, *"good night"*.
+- **AI answers** (optional): anything that isn't a command goes to a free Groq model (`openai/gpt-oss-20b`) –
+  only the recognised text is sent. Key from console.groq.com → ⚙ Settings → Voice, or the web panel.
+- Also: *"how is the sea"*, *"how windy is it"*, *"good morning"* (the summary).
 - Claps 2/3/4 → configurable (wake, play/pause, say time, listen); clap to snooze/stop the alarm.
 
 **Web control panel** – `http://<clock-ip>:8080` on your phone (same Wi-Fi), protected by a PIN (⚙ Settings → System)
@@ -53,7 +58,7 @@ This version is in English with Croatian defaults (Makarska weather, DHMZ, Croat
 ## Install / update
 
 ```bat
-tools\windows\install-hodiny.bat Hodiny-4.0.apk 192.168.1.107
+tools\windows\install-hodiny.bat Hodiny-4.1.apk 192.168.1.107
 ```
 
 Grants the microphone, music control, alarm-over-apps and self-update permissions and makes Hodiny the home screen.
@@ -102,6 +107,7 @@ src/cz/mathex/hodiny/
   StandbyFace         the standby faces (Canvas, also used as previews)
   Alarms, AlarmReceiver, RingService, RingActivity, AlarmsActivity, AlarmEditActivity, WheelView
   Weather             DHMZ / Open-Meteo / wttr.in → one model;  Warnings  DHMZ warnings (MeteoAlarm)
+  Sea                 waves, sea temperature, Adriatic wind names;  Morning  spoken summary;  Ai  Groq answers
   CalendarFeed        iCal parser (RRULE, EXDATE, TZID);  Holidays  Croatian public holidays
   RadioActivity, RadioService, RadioStream   radio browser, playback, own HTTP/ICY stream reader
   Music, SleepTimer   music app control (MediaSession / media keys), sleep timer
@@ -119,5 +125,5 @@ docs/INSTALL.md       flashing + setup guide
 - [mathexresources/g04x-launcher](https://github.com/mathexresources/g04x-launcher) – the original Hodiny
 - [bkerler/mtkclient](https://github.com/bkerler/mtkclient) – the BROM exploit that makes all of this possible
 - [Vosk](https://alphacephei.com/vosk/) offline speech recognition (Apache 2.0)
-- [DHMZ](https://meteo.hr), [MeteoAlarm](https://meteoalarm.org), [Open-Meteo](https://open-meteo.com), [wttr.in](https://wttr.in), [radio-browser.info](https://www.radio-browser.info)
+- [Groq](https://groq.com), [DHMZ](https://meteo.hr), [MeteoAlarm](https://meteoalarm.org), [Open-Meteo](https://open-meteo.com) (forecast + marine), [wttr.in](https://wttr.in), [radio-browser.info](https://www.radio-browser.info)
 - [Space Grotesk](https://github.com/floriankarsten/space-grotesk) font (SIL OFL 1.1)
