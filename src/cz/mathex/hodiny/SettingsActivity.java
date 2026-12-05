@@ -793,6 +793,15 @@ public class SettingsActivity extends BaseActivity {
                 render();
             }
         });
+        heading("Wake sensitivity");
+        choices(new String[]{"Strict", "Normal", "Sensitive"}, sp.getInt("voice_sens", 1), new Pick() {
+            public void pick(int i) {
+                sp.edit().putInt("voice_sens", i).apply();
+                render();
+            }
+        });
+        note("If it wakes up by itself, use Strict: say only the wake phrase, clearly, then pause. "
+                + "Sensitive reacts faster but is fooled more easily by TV or music.");
         note("You can also start listening with claps: Microphone → set 2, 3 or 4 claps to \"Listen\".");
 
         heading("Answers");

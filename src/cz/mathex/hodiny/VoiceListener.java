@@ -97,6 +97,16 @@ final class VoiceListener {
         return model;
     }
 
+    /** The wake phrase plus look-alike words, so other speech has somewhere else to go. */
+    private static String wakeGrammar(String wake) {
+        java.util.LinkedHashSet<String> w = new java.util.LinkedHashSet<>();
+        w.add(wake);
+        for (String x : wake.split(" ")) w.add(x);
+        for (String x : ("hey okay hello hi oh clock lock block look rock talk walk cook o'clock computer commuter "
+                + "the a and to it is you that what i no yes so yeah well right now go play stop time").split(" ")) w.add(x);
+        return grammar(w.toArray(new String[0]));
+    }
+
     private static String grammar(String... words) {
         JSONArray a = new JSONArray();
         for (String w : words) a.put(w);
@@ -134,7 +144,7 @@ final class VoiceListener {
                 if (clap != null) runClapsOnly();
                 return;
             }
-            wakeRec = Vosk.recognizerNew(m, RATE, grammar(wake));
+            wakeRec = Vosk.recognizerNew(m, RATE, wakeGrammar(wake));
             cmdRec = Vosk.recognizerNew(m, RATE, grammar(VoiceCommands.VOCAB));
 
             int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
@@ -146,7 +156,10 @@ final class VoiceListener {
             }
             rec.startRecording();
             state = "listening for \"" + wake + "\"";
-            final String wakeWord = wake.substring(wake.lastIndexOf(' ') + 1); // "clock" / "computer"
+            final int sens = Prefs.get(ctx).getInt("voice_sens", 1); // 0 strict, 1 normal, 2 sensitive
+            final int minPeak = sens == 0 ? 4000 : sens == 1 ? 2000 : 0;
+            int[] peaks = new int[50]; // ~1.6 s of block peaks: was the phrase spoken loudly enough?
+            int pi = 0;
             short[] buf = new short[BLOCK];
             boolean command = false;
             long cmdStart = 0, lastHeard = 0;
@@ -158,6 +171,7 @@ final class VoiceListener {
                 int pk = 0;
                 for (int i = 0; i < n; i++) pk = Math.max(pk, Math.abs(buf[i]));
                 level = pk;
+                peaks[pi++ % peaks.length] = pk;
                 long now = System.currentTimeMillis();
                 if (RemoteServer.speaking()) { // don't listen to our own voice
                     if (!command) Vosk.reset(wakeRec);
@@ -181,10 +195,14 @@ final class VoiceListener {
                     String raw = done ? Vosk.result(wakeRec) : Vosk.partialResult(wakeRec);
                     String heard = text(raw, done ? "text" : "partial");
                     if (heard.length() > 0) heardWake = heard;
-                    // the grammar only knows the wake phrase, so its last word alone is a reliable enough match
-                    // while music plays, the speaker can fool it, so require the whole phrase then
+                    // strict/normal: only a finished utterance counts (partials fire on noise); sensitive: partials too.
+                    // The whole phrase must be there as words, spoken loud enough.
                     boolean music = ((android.media.AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE)).isMusicActive();
-                    if (heard.contains(wake) || (!music && heard.endsWith(wakeWord))) {
+                    boolean phrase = sens == 0 ? heard.equals(wake) : (" " + heard + " ").contains(" " + wake + " ");
+                    boolean counts = done || (sens == 2 && !music);
+                    int loud = 0;
+                    for (int p : peaks) loud = Math.max(loud, p);
+                    if (counts && phrase && loud >= minPeak) {
                         state = "heard the wake phrase – listening for a command";
                         Vosk.reset(wakeRec);
                         Vosk.reset(cmdRec);
