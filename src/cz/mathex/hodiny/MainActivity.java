@@ -364,6 +364,11 @@ public class MainActivity extends Activity {
                 startActivity(new Intent(MainActivity.this, AppsActivity.class));
             }
         });
+        dockTile(dock, R.drawable.ic_settings, Ui.INK, new Runnable() {
+            public void run() {
+                openSettings();
+            }
+        });
 
         buildStandby(root);
         setContentView(root);
@@ -619,7 +624,12 @@ public class MainActivity extends Activity {
         if (voice != null) voice.stop();
         voice = null;
         boolean mic = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
-        if (!mic) return;
+        if (!mic) {
+            VoiceListener.state = "microphone permission missing";
+            return;
+        }
+        if (!Voice.enabled(this)) VoiceListener.state = "off";
+        else if (!VoiceModel.ready(this)) VoiceListener.state = "speech model not downloaded";
         ClapDetector.Listener cl = new ClapDetector.Listener() {
             public void onClaps(int count) {
                 if (standbyOn && sbFace.poke(StandbyFace.POKE_CLAP)) { /* the Eyes face flinches but doesn't wake */ }

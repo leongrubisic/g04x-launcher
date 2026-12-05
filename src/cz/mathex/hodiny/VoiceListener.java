@@ -32,6 +32,10 @@ final class VoiceListener {
     private static final int RATE = 16000, BLOCK = 512;
     private static final long COMMAND_MAX = 8000, SILENCE_GIVE_UP = 4500;
 
+    /** Diagnostics for Settings → Voice. */
+    static volatile String state = "not started", heardWake = "", lastCommand = "";
+    static volatile int level;
+
     private static long model;          // loaded once and kept (loading takes a few seconds)
     private static String modelPath;
 
@@ -116,7 +120,10 @@ final class VoiceListener {
         AudioRecord rec = null;
         long wakeRec = 0, cmdRec = 0;
         try {
+            state = "loading speech model…";
+            if (!Vosk.load()) state = "error: speech library failed to load";
             final long m = Vosk.load() ? model(ctx) : 0;
+            if (Vosk.load() && m == 0) state = "error: speech model failed to load (memory?)";
             if (m == 0) {
                 post(new Runnable() {
                     public void run() {
@@ -131,10 +138,15 @@ final class VoiceListener {
             cmdRec = Vosk.recognizerNew(m, RATE, grammar(VoiceCommands.VOCAB));
 
             int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
-            rec = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO,
+            rec = new AudioRecord(MediaRecorder.AudioSource.MIC, RATE, AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT, Math.max(min, BLOCK * 16));
-            if (rec.getState() != AudioRecord.STATE_INITIALIZED) return;
+            if (rec.getState() != AudioRecord.STATE_INITIALIZED) {
+                state = "error: microphone busy or unavailable";
+                return;
+            }
             rec.startRecording();
+            state = "listening for \"" + wake + "\"";
+            final String wakeWord = wake.substring(wake.lastIndexOf(' ') + 1); // "clock" / "computer"
             short[] buf = new short[BLOCK];
             boolean command = false;
             long cmdStart = 0, lastHeard = 0;
@@ -143,6 +155,9 @@ final class VoiceListener {
                 int n = rec.read(buf, 0, BLOCK);
                 if (n <= 0) continue;
                 if (clap != null) clap.feed(buf, n);
+                int pk = 0;
+                for (int i = 0; i < n; i++) pk = Math.max(pk, Math.abs(buf[i]));
+                level = pk;
                 long now = System.currentTimeMillis();
                 if (RemoteServer.speaking()) { // don't listen to our own voice
                     if (!command) Vosk.reset(wakeRec);
@@ -163,8 +178,12 @@ final class VoiceListener {
                 }
                 if (!command) {
                     boolean done = Vosk.acceptWaveform(wakeRec, buf, n);
-                    String heard = done ? text(Vosk.result(wakeRec), "text") : text(Vosk.partialResult(wakeRec), "partial");
-                    if (heard.contains(wake)) {
+                    String raw = done ? Vosk.result(wakeRec) : Vosk.partialResult(wakeRec);
+                    String heard = text(raw, done ? "text" : "partial");
+                    if (heard.length() > 0) heardWake = heard;
+                    // the grammar only knows the wake phrase, so its last word alone is a reliable enough match
+                    if (heard.contains(wake) || heard.endsWith(wakeWord)) {
+                        state = "heard the wake phrase – listening for a command";
                         Vosk.reset(wakeRec);
                         Vosk.reset(cmdRec);
                         command = true;
@@ -200,6 +219,8 @@ final class VoiceListener {
                 }
                 if (said.length() == 0 && done && now - cmdStart < COMMAND_MAX && now - lastHeard < SILENCE_GIVE_UP) continue;
                 command = false;
+                lastCommand = said;
+                state = "listening for \"" + wake + "\"";
                 Vosk.reset(cmdRec);
                 Vosk.reset(wakeRec);
                 post(new Runnable() {
@@ -209,8 +230,10 @@ final class VoiceListener {
                     }
                 });
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            state = "error: " + t;
         } finally {
+            if (state.startsWith("listening") || state.startsWith("heard")) state = "stopped";
             if (rec != null) {
                 try {
                     rec.stop();

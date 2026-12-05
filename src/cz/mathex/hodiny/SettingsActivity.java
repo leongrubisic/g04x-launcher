@@ -70,6 +70,7 @@ public class SettingsActivity extends BaseActivity {
         super.onPause();
         h.removeCallbacksAndMessages(null);
         stopPreview.run();
+        stopVoiceTest();
         View f = getCurrentFocus();
         if (f != null) f.clearFocus(); // uložit rozepsané pole
     }
@@ -762,10 +763,26 @@ public class SettingsActivity extends BaseActivity {
         note("Works offline: speech is recognised on the clock and never sent anywhere. English only.");
         liveText(new Runnable() {
             public void run() {
-                live.setText(VoiceModel.status(SettingsActivity.this)
-                        + (Vosk.load() ? "" : "\nspeech library failed to load on this device"));
+                String perm = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                        ? "" : "\nmicrophone permission missing";
+                live.setText(VoiceModel.status(SettingsActivity.this) + perm
+                        + "\nassistant: " + VoiceListener.state
+                        + "\nmic level: " + VoiceListener.level + (voiceTest != null ? "   (speak – a normal voice is 2000+)" : "")
+                        + "\nlast heard (wake): " + (VoiceListener.heardWake.length() > 0 ? VoiceListener.heardWake : "–")
+                        + "\nlast command: " + (VoiceListener.lastCommand.length() > 0 ? VoiceListener.lastCommand
+                        + "  →  " + VoiceCommands.parse(VoiceListener.lastCommand).type : "–"));
             }
         });
+        if (Voice.enabled(this) && VoiceModel.ready(this)) {
+            action(voiceTest == null ? "🎙  Test here: say \"" + VoiceListener.wakePhrase(this) + "\", then a command"
+                    : "■  Stop the test", Ui.TEAL, new Runnable() {
+                public void run() {
+                    if (voiceTest == null) startVoiceTest();
+                    else stopVoiceTest();
+                    render();
+                }
+            });
+        }
         if (Voice.enabled(this) && !VoiceModel.ready(this) && VoiceModel.progress < 0) {
             action("⬇  Download speech model (~40 MB)", Ui.AMBER, new Runnable() {
                 public void run() {
@@ -817,6 +834,44 @@ public class SettingsActivity extends BaseActivity {
                 }
             });
         }
+    }
+
+    private VoiceListener voiceTest;
+
+    private void startVoiceTest() {
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 7);
+            return;
+        }
+        VoiceListener.heardWake = "";
+        VoiceListener.lastCommand = "";
+        voiceTest = new VoiceListener(this, new VoiceListener.Listener() {
+            public void onWake() {
+                android.widget.Toast.makeText(SettingsActivity.this, "✓ wake phrase heard – now say a command", android.widget.Toast.LENGTH_SHORT).show();
+            }
+
+            public void onPartial(String text) {
+            }
+
+            public void onCommand(String text) {
+                VoiceCommands.Command c = VoiceCommands.parse(text);
+                android.widget.Toast.makeText(SettingsActivity.this, "\"" + text + "\" → " + c.type, android.widget.Toast.LENGTH_LONG).show();
+            }
+
+            public void onTimeout() {
+                android.widget.Toast.makeText(SettingsActivity.this, "no command heard", android.widget.Toast.LENGTH_SHORT).show();
+            }
+
+            public void onFailed(String why) {
+                android.widget.Toast.makeText(SettingsActivity.this, why, android.widget.Toast.LENGTH_LONG).show();
+            }
+        }, null, VoiceListener.wakePhrase(this));
+        voiceTest.start();
+    }
+
+    private void stopVoiceTest() {
+        if (voiceTest != null) voiceTest.stop();
+        voiceTest = null;
     }
 
     // ------------------------------------------------------------------ spotify connect
