@@ -9,8 +9,8 @@ import android.view.VelocityTracker;
 import android.view.View;
 
 /**
- * Otočné kolečko čísel (jako výběr času v hodinách od Googlu): táhne se prstem, má setrvačnost,
- * dojede přesně na číslo a je dokola (po 59 je 00). Uprostřed velké číslo, okolní menší a slabší.
+ * Spinning number wheel (like the time picker on Google's clocks): drag with a finger, has inertia,
+ * stops exactly on a number and wraps around (after 59 comes 00). Big number in the middle, smaller and fainter around it.
  */
 final class WheelView extends View {
     interface Listener {
@@ -24,7 +24,7 @@ final class WheelView extends View {
     private final Paint band = new Paint(Paint.ANTI_ALIAS_FLAG);
     private VelocityTracker vt;
     private float rowH = 1;
-    private float pos;          // spojitá pozice v řádcích
+    private float pos;          // continuous position in rows
     private float lastY;
     private int value;
     private Listener listener;
@@ -109,10 +109,10 @@ final class WheelView extends View {
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
                 vt.computeCurrentVelocity(1000);
-                float vRows = -vt.getYVelocity() / rowH; // řádků za sekundu
+                float vRows = -vt.getYVelocity() / rowH; // rows per second
                 vt.recycle();
                 vt = null;
-                // setrvačnost: cílové číslo podle rychlosti, pak plynulé dojetí přesně na něj
+                // inertia: target number from the speed, then a smooth glide exactly onto it
                 float target = Math.round(pos + (Math.abs(vRows) > 2 ? vRows * .32f : 0));
                 animateTo(target, Math.abs(vRows) > 2 ? 520 : 160);
                 return true;
@@ -122,7 +122,7 @@ final class WheelView extends View {
 
     private android.animation.ValueAnimator anim;
 
-    /** Dotočit rozjeté kolečko hned na cílové číslo (před uložením). */
+    /** Snap a spinning wheel to its target number at once (before saving). */
     void finish() {
         if (anim != null) anim.end();
     }
@@ -170,7 +170,7 @@ final class WheelView extends View {
         anim.start();
     }
 
-    /** Hodnota = číslo, které je právě uprostřed (i během otáčení). */
+    /** Value = the number currently in the middle (also while spinning). */
     private void changed() {
         int v = wrap(Math.round(pos));
         if (v != value) {

@@ -20,11 +20,11 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 /**
- * Design „Ember“: teplý tmavý podklad, jantar pro budík a přehrávání, tyrkys pro počasí a rádio,
- * čísla Space Grotesk, texty systémové Roboto (ostřejší na 480p). Všechny rozměry jsou poměrem k výšce displeje (480 px = 1.0).
+ * The "Ember" design: warm dark background, amber for alarm and playback, teal for weather and radio,
+ * digits in Space Grotesk, texts in the system Roboto (sharper at 480p). All sizes are a ratio of the screen height (480 px = 1.0).
  */
 final class Ui {
-    // barvy se mění podle zvolené palety (applyPalette) – proto nejsou final
+    // colours change with the chosen palette (applyPalette) – that's why they aren't final
     static int BG = 0xFF0F1216;
     static int BG_STANDBY = 0xFF07080A;
     static int TILE = 0xFF171B21;
@@ -46,7 +46,7 @@ final class Ui {
     static final int BAD = 0xFFFF7A7A;
 
     static final String[] PALETTES = {"Ember", "Forest", "Ocean", "Neon", "Mono"};
-    /** bg, standby, dlaždice, stisknutá, pilulka, linka, hlavní, hlavní tlumená, na hlavní, druhá, druhá pozadí */
+    /** bg, standby, tile, pressed, pill, line, main, main dimmed, on main, second, second background */
     private static final int[][] PAL = {
             {0xFF0F1216, 0xFF07080A, 0xFF171B21, 0xFF232A33, 0xFF111419, 0xFF262C35,
                     0xFFF5B54A, 0xFFC8A15E, 0xFF1A1408, 0xFF6CC6C0, 0xFF1F3A39},
@@ -60,7 +60,7 @@ final class Ui {
                     0xFFF2F2F2, 0xFFB0B0B0, 0xFF111111, 0xFFB8B8B8, 0xFF2A2A2A},
     };
     private static int paletteId = -1;
-    /** Zvyšuje se při změně palety – obrazovky se podle něj znovu sestaví. */
+    /** Goes up when the palette changes – screens rebuild themselves from it. */
     static int paletteGen;
 
     static void applyPalette(Context c) {
@@ -76,7 +76,7 @@ final class Ui {
         paletteId = id;
     }
 
-    /** Výrazná barva obrázku (obal alba) – nejsytější z jasných pixelů zmenšeniny; 0 = nic výrazného. */
+    /** Strong colour of a picture (album art) – the most saturated of the bright pixels of a thumbnail; 0 = nothing strong. */
     static int dominant(android.graphics.Bitmap b) {
         if (b == null) return 0;
         try {
@@ -103,14 +103,14 @@ final class Ui {
         }
     }
 
-    /** Směs dvou barev (t = 0 → a, 1 → b). */
+    /** Mix of two colours (t = 0 → a, 1 → b). */
     static int mix(int a, int b, float t) {
         int ar = (a >> 16) & 0xFF, ag = (a >> 8) & 0xFF, ab = a & 0xFF;
         int br = (b >> 16) & 0xFF, bg = (b >> 8) & 0xFF, bb = b & 0xFF;
         return 0xFF000000 | ((int) (ar + (br - ar) * t) << 16) | ((int) (ag + (bg - ag) * t) << 8) | (int) (ab + (bb - ab) * t);
     }
 
-    /** Posun odstínu o deg stupňů. */
+    /** Shift the hue by deg degrees. */
     static int hue(int c, float deg) {
         float[] hsv = new float[3];
         android.graphics.Color.colorToHSV(c, hsv);
@@ -149,12 +149,12 @@ final class Ui {
         if (interRegular != null) return;
         spaceLight = font(c, "space_light.ttf", Typeface.create("sans-serif-light", Typeface.NORMAL));
         spaceRegular = font(c, "space_regular.ttf", Typeface.create("sans-serif", Typeface.NORMAL));
-        // texty: systémové Roboto – je hintované a na displeji 480p ostřejší než Inter
+        // texts: the system Roboto – it's hinted and sharper than Inter on a 480p screen
         interRegular = Typeface.create("sans-serif", Typeface.NORMAL);
         interSemi = Typeface.create("sans-serif-medium", Typeface.NORMAL);
     }
 
-    /** Čísla – Space Grotesk Light / Regular. */
+    /** Digits – Space Grotesk Light / Regular. */
     static Typeface light() {
         return spaceLight;
     }
@@ -163,7 +163,7 @@ final class Ui {
         return spaceRegular;
     }
 
-    /** Texty – systémové Roboto. */
+    /** Texts – the system Roboto. */
     static Typeface regular() {
         return interRegular;
     }
@@ -183,7 +183,7 @@ final class Ui {
         return t;
     }
 
-    /** Čtvercová ikona (vektor z res/drawable) obarvená na color, strana = size × výška displeje. */
+    /** Square icon (vector from res/drawable) tinted with color, side = size × screen height. */
     static ImageView icon(Context c, int res, int color, float size) {
         ImageView v = new ImageView(c);
         v.setImageResource(res);
@@ -212,7 +212,7 @@ final class Ui {
         return g;
     }
 
-    /** Pozadí karty / dlaždice se stavem „stisknuto“. */
+    /** Card / tile background with a "pressed" state. */
     static StateListDrawable tile(Context c) {
         return tile(c, TILE, .046f);
     }
@@ -230,7 +230,7 @@ final class Ui {
         return (a << 24) | (Math.min(255, r + 24) << 16) | (Math.min(255, g + 24) << 8) | Math.min(255, b + 24);
     }
 
-    /** Průhledné pozadí, které při stisku zesvětlá. */
+    /** Transparent background that lightens when pressed. */
     static StateListDrawable press(Context c) {
         StateListDrawable s = new StateListDrawable();
         s.addState(new int[]{android.R.attr.state_pressed}, round(TILE_PRESSED, px(c, .03f)));
@@ -260,7 +260,7 @@ final class Ui {
         return p;
     }
 
-    /** Štítek s ikonou (svátek, narozeniny, budík…). */
+    /** Label with an icon (name day, birthday, alarm…). */
     static LinearLayout chip(Context c, int iconRes, int iconColor, String text, int textColor, int bg, float size) {
         LinearLayout l = box(c, false);
         l.setGravity(Gravity.CENTER_VERTICAL);
@@ -274,7 +274,7 @@ final class Ui {
         return l;
     }
 
-    /** Kulaté tlačítko s ikonou (přehrávání). */
+    /** Round button with an icon (playback). */
     static LinearLayout roundButton(Context c, int iconRes, int iconColor, int bg, float size, float iconSize) {
         LinearLayout b = box(c, false);
         b.setGravity(Gravity.CENTER);
@@ -292,7 +292,13 @@ final class Ui {
         ((ImageView) roundButton.getChildAt(0)).setImageResource(res);
     }
 
-    /** Celá obrazovka bez lišt, displej nezhasíná. */
+    static void setIcon(LinearLayout roundButton, int res, int color) {
+        ImageView v = (ImageView) roundButton.getChildAt(0);
+        v.setImageResource(res);
+        v.setImageTintList(ColorStateList.valueOf(color));
+    }
+
+    /** Full screen without bars, the display stays on. */
     static void immersive(Activity a) {
         a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         a.getWindow().getDecorView().setSystemUiVisibility(
@@ -304,7 +310,7 @@ final class Ui {
                         | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
     }
 
-    /** Tlačítko „‹ Zpět“. */
+    /** "‹ Back" button. */
     static LinearLayout back(final Activity a) {
         LinearLayout back = box(a, false);
         back.setGravity(Gravity.CENTER_VERTICAL);
@@ -323,7 +329,7 @@ final class Ui {
         return back;
     }
 
-    /** Horní lišta „‹ Zpět · titulek · akce“ pro vedlejší obrazovky. */
+    /** Top bar "‹ Back · title · action" for side screens. */
     static LinearLayout bar(final Activity a, String title, String actionLabel, View.OnClickListener action) {
         LinearLayout bar = box(a, false);
         bar.setGravity(Gravity.CENTER_VERTICAL);

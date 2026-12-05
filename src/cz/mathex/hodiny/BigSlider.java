@@ -11,9 +11,9 @@ import android.view.MotionEvent;
 import android.view.View;
 
 /**
- * Velký posuvník přes celou dlaždici (jako ovládání jasu na iPhonu): táhne se kdekoliv na ploše,
- * vyplněná část je barevná, popisek vlevo a hodnota vpravo jsou přímo uvnitř.
- * gradient != null → celá dlaždice je přechod (teplota bílé) a pozici ukazuje svislá značka.
+ * Big slider across the whole tile (like the brightness control on an iPhone): drag anywhere on it,
+ * the filled part is coloured, the label on the left and the value on the right are inside it.
+ * gradient != null → the whole tile is a gradient and a vertical marker shows the position.
  */
 final class BigSlider extends View {
     interface Listener {
@@ -88,7 +88,7 @@ final class BigSlider extends View {
         c.save();
         c.clipPath(clip);
 
-        int onFill; // barva textu přes vyplněnou část
+        int onFill; // text colour over the filled part
         if (gradient != null) {
             c.drawRect(rect, paint);
             onFill = Ui.ON_AMBER;
@@ -102,7 +102,7 @@ final class BigSlider extends View {
             onFill = Ui.ON_AMBER;
         }
 
-        // popisek a hodnota: normálně světlé, přes vyplněnou část tmavé
+        // label and value: light normally, dark over the filled part
         float pad = Ui.px(getContext(), .045f);
         Paint.FontMetrics fm = text.getFontMetrics();
         float baseline = h / 2f - (fm.ascent + fm.descent) / 2f;
@@ -122,7 +122,7 @@ final class BigSlider extends View {
         }
 
         if (gradient != null) {
-            // značka pozice: bílá svislá „pilulka“ s tmavým okrajem
+            // position marker: a white vertical "pill" with a dark edge
             float mw = Ui.px(getContext(), .014f);
             float mx = Math.max(mw, Math.min(w - mw, x));
             Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);

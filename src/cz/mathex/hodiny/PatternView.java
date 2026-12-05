@@ -10,7 +10,7 @@ import android.view.View;
 import java.util.Calendar;
 import java.util.Random;
 
-/** Jemný vzor v pozadí plochy (prosvítá jen mezerami mezi dlaždicemi). Mění se každý den. */
+/** Subtle pattern behind the home screen (shows only through the gaps between tiles). Changes every day. */
 public class PatternView extends View {
     static final String[] NAMES = {"None", "Bauhaus", "Memphis", "Dots", "Waves", "Standby colours"};
     private int kind;
@@ -41,7 +41,7 @@ public class PatternView extends View {
         int[] cols = {Ui.AMBER, Ui.TEAL, 0xFFE8735E, 0xFF9A88F2};
         p.setStyle(Paint.Style.FILL);
         switch (kind) {
-            case 1: { // velké geometrické tvary
+            case 1: { // big geometric shapes
                 for (int i = 0; i < 9; i++) {
                     float s = H * (.25f + .35f * r.nextFloat());
                     float x = W * r.nextFloat(), y = H * r.nextFloat();
@@ -62,7 +62,7 @@ public class PatternView extends View {
                 }
                 break;
             }
-            case 2: { // klikyháky
+            case 2: { // squiggles
                 p.setStyle(Paint.Style.STROKE);
                 p.setStrokeWidth(H * .012f);
                 p.setStrokeCap(Paint.Cap.ROUND);
@@ -82,7 +82,7 @@ public class PatternView extends View {
                 }
                 break;
             }
-            case 3: { // rastr teček
+            case 3: { // grid of dots
                 float step = H * .05f;
                 p.setColor(a(Ui.AMBER, 0x26));
                 for (float y = step / 2; y < H; y += step)
@@ -108,7 +108,7 @@ public class PatternView extends View {
                 }
                 break;
             }
-            default: { // barvy standby – měkké skvrny v barvách palety
+            default: { // standby colours – soft blobs in the palette's colours
                 for (int i = 0; i < 5; i++) {
                     float x = W * r.nextFloat(), y = H * r.nextFloat(), rad = H * (.5f + .4f * r.nextFloat());
                     int col = cols[i % cols.length];

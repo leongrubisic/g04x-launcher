@@ -13,8 +13,8 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Nový / upravovaný budík ve dvou krocích:
- * 1) čas na otočných kolečkách (hodiny, minuty), 2) jednou / opakovat ve dny + ranní tisk.
+ * New / edited alarm in two steps:
+ * 1) time on spinning wheels (hours, minutes), 2) once / repeat on days.
  */
 public class AlarmEditActivity extends BaseActivity {
     /** Never jumps back to standby while you're changing things here. */
@@ -25,11 +25,10 @@ public class AlarmEditActivity extends BaseActivity {
 
     private int id = -1;
     private int days;
-    private boolean print;
     private WheelView hours, minutes;
     private TextView when1, when2;
     private LinearLayout step1, step2, daysBox;
-    private TextView onceBtn, repeatBtn, printPill;
+    private TextView onceBtn, repeatBtn;
     private final TextView[] dayViews = new TextView[7];
 
     private int px(float f) {
@@ -46,12 +45,11 @@ public class AlarmEditActivity extends BaseActivity {
         int h0 = a != null ? a.hour : Prefs.get(this).getInt("last_h", 7);
         int m0 = a != null ? a.minute : Prefs.get(this).getInt("last_m", 0);
         days = a != null ? a.days : 0;
-        print = false;
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Ui.BG);
 
-        // ---------- krok 1: čas
+        // ---------- step 1: time
         step1 = Ui.box(this, true);
         step1.setPadding(px(.0625f), px(.04f), px(.0625f), px(.04f));
         when1 = Ui.text(this, "", .042f, Ui.AMBER);
@@ -96,7 +94,7 @@ public class AlarmEditActivity extends BaseActivity {
         step1.addView(b1, new LinearLayout.LayoutParams(-1, px(.15f)));
         root.addView(step1, new FrameLayout.LayoutParams(-1, -1));
 
-        // ---------- krok 2: jednou / dny + ranní tisk
+        // ---------- step 2: once / days
         step2 = Ui.box(this, true);
         step2.setPadding(px(.0625f), px(.04f), px(.0625f), px(.04f));
         when2 = Ui.text(this, "", .042f, Ui.AMBER);
@@ -112,7 +110,7 @@ public class AlarmEditActivity extends BaseActivity {
         });
         repeatBtn = segment("Repeat", new Runnable() {
             public void run() {
-                if (days == 0) days = 0x1F; // výchozí Po–Pá
+                if (days == 0) days = 0x1F; // default Mon–Fri
                 render2();
             }
         });
@@ -154,29 +152,6 @@ public class AlarmEditActivity extends BaseActivity {
         dbl.topMargin = px(.025f);
         step2.addView(daysBox, dbl);
 
-        // ranní tisk
-        LinearLayout pr = Ui.box(this, false);
-        pr.setGravity(Gravity.CENTER_VERTICAL);
-        pr.setBackground(Ui.tile(this, Ui.TILE, .04f));
-        pr.setPadding(px(.04f), 0, px(.025f), 0);
-        pr.addView(Ui.icon(this, R.drawable.ic_printer, Ui.INK, .05f));
-        TextView pt = Ui.text(this, "Print the morning report when stopped", .04f, Ui.INK);
-        LinearLayout.LayoutParams ptl = Ui.lp(0, -2, 1f);
-        ptl.leftMargin = px(.025f);
-        pr.addView(pt, ptl);
-        printPill = Ui.text(this, "", .036f, Ui.INK);
-        printPill.setTypeface(Ui.medium());
-        printPill.setGravity(Gravity.CENTER);
-        pr.addView(printPill, new LinearLayout.LayoutParams(px(.17f), px(.085f)));
-        pr.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                print = !print;
-                render2();
-            }
-        });
-        LinearLayout.LayoutParams prl = new LinearLayout.LayoutParams(-1, px(.13f));
-        prl.topMargin = px(.025f);
-        // printer removed: the morning-print row is not shown
 
         step2.addView(new View(this), Ui.lp(-1, 0, 1f));
 
@@ -267,7 +242,6 @@ public class AlarmEditActivity extends BaseActivity {
         a.minute = minutes.getValue();
         a.days = days;
         a.on = true;
-        a.print = print;
         return a;
     }
 
@@ -290,9 +264,6 @@ public class AlarmEditActivity extends BaseActivity {
             dayViews[i].setBackground(Ui.round(on ? Ui.AMBER : Ui.TILE, px(.035f)));
             dayViews[i].setTextColor(on ? Ui.ON_AMBER : Ui.INK);
         }
-        printPill.setText(print ? "ON" : "OFF");
-        printPill.setTextColor(print ? Ui.ON_AMBER : Ui.DIM);
-        printPill.setBackground(Ui.round(print ? Ui.AMBER : Ui.TILE_PRESSED, px(.05f)));
         updateWhen();
     }
 
@@ -321,9 +292,8 @@ public class AlarmEditActivity extends BaseActivity {
         a.hour = c.hour;
         a.minute = c.minute;
         a.days = c.days;
-        a.print = c.print;
         a.on = true;
-        Prefs.get(this).edit().putInt("last_h", a.hour).putInt("last_m", a.minute).putBoolean("last_print", a.print).apply();
+        Prefs.get(this).edit().putInt("last_h", a.hour).putInt("last_m", a.minute).apply();
         Alarms.save(this, all);
         long t = Alarms.nextTrigger(a, System.currentTimeMillis());
         if (t > 0) {

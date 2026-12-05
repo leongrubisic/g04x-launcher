@@ -9,8 +9,8 @@ import java.io.FileOutputStream;
 import java.util.Calendar;
 
 /**
- * Jemné zvuky rozhraní (klepnutí, probuzení, menu). Tóny se vygenerují do WAV souborů při prvním použití,
- * žádné soubory v APK. V noci (22–7) mlčí, pokud to není v nastavení povoleno.
+ * Soft interface sounds (tap, wake, menu). The tones are generated into WAV files on first use,
+ * no files in the APK. Quiet at night (22–7) unless allowed in settings.
  */
 final class Sounds {
     static final int TAP = 0, WAKE = 1, MENU = 2, BACK = 3;
@@ -54,7 +54,7 @@ final class Sounds {
         }
     }
 
-    /** Vygeneruje WAV: posloupnost tónů {frekvence Hz, délka ms} se zvonivou obálkou. */
+    /** Generates a WAV: a sequence of tones {frequency Hz, length ms} with a bell-like envelope. */
     private static int load(Context c, String name, float[][] notes, float gain) throws Exception {
         File f = new File(c.getCacheDir(), "ui_" + name + "_v1.wav");
         if (!f.exists()) {
@@ -104,11 +104,11 @@ final class Sounds {
         b[o] = (byte) v; b[o + 1] = (byte) (v >> 8);
     }
 
-    // ------------------------------------------------------------------ detekce klepnutí
+    // ------------------------------------------------------------------ tap detection
     private static float downX, downY;
     private static long downT;
 
-    /** Volá se z dispatchTouchEvent: zvuk jen při krátkém klepnutí, ne při posouvání. */
+    /** Called from dispatchTouchEvent: sound only on a short tap, not while scrolling. */
     static void touch(Context c, android.view.MotionEvent e) {
         if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
             downX = e.getRawX();

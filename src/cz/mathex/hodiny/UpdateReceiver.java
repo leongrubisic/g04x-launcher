@@ -6,7 +6,7 @@ import android.content.Intent;
 import android.content.pm.PackageInstaller;
 import android.widget.Toast;
 
-/** Výsledek instalace aktualizace: potvrzovací okno systému, nebo chyba. */
+/** Result of installing an update: the system's confirmation window, or an error. */
 public class UpdateReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent i) {

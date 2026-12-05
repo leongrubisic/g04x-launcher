@@ -19,14 +19,14 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Přehrávání internetového rádia. Vlastní MediaSession → stanice se ukáže v kartě hudby i ve standby
- * a jde ovládat stejně jako Spotify. Při budíku (dočasná ztráta audio focusu) se pozastaví a pak pokračuje.
+ * Internet radio playback. Own MediaSession → the station shows in the music card and on standby
+ * and can be controlled like any player. During an alarm (temporary loss of audio focus) it pauses and then continues.
  */
 public class RadioService extends Service {
     static final String PLAY = "cz.mathex.hodiny.radio.PLAY";
     static final String STOP = "cz.mathex.hodiny.radio.STOP";
 
-    static String nowName, nowUrl; // pro zvýraznění v seznamu
+    static String nowName, nowUrl; // for highlighting in the list
 
     private MediaPlayer player;
     private MediaSession session;
@@ -198,7 +198,7 @@ public class RadioService extends Service {
         session.setMetadata(b.build());
     }
 
-    /** Logo stanice (favicon z radio-browser.info) → obrázek v kartě hudby a ve standby. */
+    /** Station logo (favicon from radio-browser.info) → picture in the music card and on standby. */
     private void setFavicon(final String f) {
         if (f != null && f.equals(favicon)) return;
         favicon = f;
@@ -239,7 +239,7 @@ public class RadioService extends Service {
             return;
         }
         audio.requestAudioFocus(focus, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
-        // živý stream po pauze navázat znovu (jinak hraje zpožděně)
+        // reconnect a live stream after a pause (otherwise it plays delayed)
         start(name, url);
     }
 
@@ -249,7 +249,7 @@ public class RadioService extends Service {
         state(PlaybackState.STATE_PAUSED);
     }
 
-    /** Další / předchozí stanice z oblíbených. */
+    /** Next / previous station from the favourites. */
     private void skip(int dir) {
         try {
             JSONArray fav = new JSONArray(getSharedPreferences("radio", MODE_PRIVATE).getString("fav", "[]"));

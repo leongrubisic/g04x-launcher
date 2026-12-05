@@ -7,8 +7,8 @@ import android.os.Looper;
 import android.view.MotionEvent;
 
 /**
- * Společný základ vedlejších obrazovek (budíky, rádio, světlo, tiskárna, nastavení…):
- * celá obrazovka bez lišt a po 30 s bez dotyku návrat na plochu rovnou do standby.
+ * Common base of the side screens (alarms, radio, settings…):
+ * full screen without bars and, after a while without touch, back to the home screen straight into standby.
  */
 public abstract class BaseActivity extends Activity {
     static final long IDLE_MS = 60 * 1000L; // at least this long, even with a shorter standby setting
@@ -29,7 +29,7 @@ public abstract class BaseActivity extends Activity {
             long idleFor = idleMs();
             if (idleFor <= 0) return; // "Never" in Settings → Look → Standby starts after
             long left = lastTouch + idleFor - System.currentTimeMillis();
-            // otevřený dialog nebo klávesnice → nečekat
+            // an open dialog or keyboard → don't wait
             if (left <= 0 && hasWindowFocus()) {
                 goStandby();
                 return;
@@ -45,7 +45,7 @@ public abstract class BaseActivity extends Activity {
         return Math.max(IDLE_MS, sec * 1000L);
     }
 
-    /** Vypnout automatický návrat (např. když něco běží). */
+    /** Switch the automatic return off (e.g. while something runs). */
     protected boolean keepAwake() {
         return false;
     }
@@ -65,7 +65,7 @@ public abstract class BaseActivity extends Activity {
     protected void onResume() {
         super.onResume();
         Ui.loadFonts(this);
-        if (builtGen != -1 && builtGen != Ui.paletteGen) { // mezitím se změnila paleta
+        if (builtGen != -1 && builtGen != Ui.paletteGen) { // the palette changed meanwhile
             builtGen = Ui.paletteGen;
             recreate();
             return;

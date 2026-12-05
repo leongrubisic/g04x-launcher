@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Sestaví APK a vydá ho jako GitHub Release – hodiny si ho stáhnou přes ⚙ Nastavení → Aktualizovat.
-# Verzi zvyš v AndroidManifest.xml (versionCode + versionName). Potřebuje gh a hodiny.keystore.
+# Builds the APK and publishes it as a GitHub Release – the clock fetches it via ⚙ Settings → System → Check for updates.
+# Bump the version in AndroidManifest.xml (versionCode + versionName) first. Needs gh and hodiny.keystore.
 set -euo pipefail
 cd "$(dirname "$0")"
 VER=$(grep -o 'versionName="[^"]*"' AndroidManifest.xml | cut -d'"' -f2)

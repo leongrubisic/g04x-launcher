@@ -19,7 +19,7 @@ import android.widget.Toast;
 import org.json.JSONArray;
 
 /**
- * Nastavení na celou obrazovku: vlevo sekce, vpravo jejich obsah. Ukládá se hned (bez tlačítka Uložit).
+ * Full-screen settings: sections on the left, their content on the right. Saved at once (no Save button).
  */
 public class SettingsActivity extends BaseActivity {
     /** Never jumps back to standby while you're changing things here. */
@@ -28,7 +28,7 @@ public class SettingsActivity extends BaseActivity {
         return true;
     }
 
-    private static final String[] SECTIONS = {"Look", "Alarm", "Spotify", "Weather", "Calendar", "Voice", "Microphone", "System"};
+    private static final String[] SECTIONS = {"Look", "Alarm", "Music", "Weather", "Calendar", "Voice", "Microphone", "System"};
     private static final int[] ICONS = {R.drawable.w_moon, R.drawable.ic_alarm, R.drawable.ic_music, R.drawable.w_partly, R.drawable.ic_calendar,
             R.drawable.ic_mic, R.drawable.ic_music, R.drawable.ic_settings};
 
@@ -37,7 +37,7 @@ public class SettingsActivity extends BaseActivity {
     private ScrollView sv;
     private int renderedSection = -1;
     private int section;
-    private TextView live; // živé hodnoty (mikrofon, senzory)
+    private TextView live; // live values (microphone, sensors)
 
     private int px(float f) {
         return Ui.px(this, f);
@@ -78,7 +78,7 @@ public class SettingsActivity extends BaseActivity {
         stopPreview.run();
         stopVoiceTest();
         View f = getCurrentFocus();
-        if (f != null) f.clearFocus(); // uložit rozepsané pole
+        if (f != null) f.clearFocus(); // save the field being typed in
     }
 
     // ------------------------------------------------------------------ kostra
@@ -120,7 +120,7 @@ public class SettingsActivity extends BaseActivity {
         switch (section) {
             case 0: standby(); break;
             case 1: alarm(); break;
-            case 2: spotify(); break;
+            case 2: music(); break;
             case 3: weather(); break;
             case 4: calendar(); break;
             case 5: voice(); break;
@@ -264,7 +264,7 @@ public class SettingsActivity extends BaseActivity {
         void pick(int i);
     }
 
-    /** Řada „pilulek“ s jednou vybranou volbou (zalomí se po 3). */
+    /** A row of "pills" with one selected option (wraps after 3). */
     private void choices(String[] names, int sel, final Pick pick) {
         LinearLayout row = null;
         for (int i = 0; i < names.length; i++) {
@@ -290,7 +290,7 @@ public class SettingsActivity extends BaseActivity {
             if (i % 3 != 0) lp.leftMargin = px(.015f);
             row.addView(t, lp);
         }
-        for (int i = names.length % 3; i != 0 && i < 3; i++) { // dorovnat řádek
+        for (int i = names.length % 3; i != 0 && i < 3; i++) { // fill up the row
             LinearLayout.LayoutParams lp = Ui.lp(0, -1, 1f);
             lp.leftMargin = px(.015f);
             row.addView(new View(this), lp);
@@ -427,9 +427,28 @@ public class SettingsActivity extends BaseActivity {
         note("On standby: long-press opens the quick menu (look, alarm in 8 h, radio).");
     }
 
-    // ------------------------------------------------------------------ budík
+    // ------------------------------------------------------------------ alarm
     private void alarm() {
         final android.content.SharedPreferences sp = Prefs.get(this);
+        heading("Sunrise");
+        final int[] suns = {0, 10, 15, 20, 30};
+        int ss = 2;
+        for (int i = 0; i < suns.length; i++) if (suns[i] == sp.getInt("sunrise_min", 15)) ss = i;
+        choices(new String[]{"Off", "10 min", "15 min", "20 min", "30 min"}, ss, new Pick() {
+            public void pick(int i) {
+                sp.edit().putInt("sunrise_min", suns[i]).apply();
+                render();
+            }
+        });
+        note("Before each alarm the standby screen slowly turns warm and bright, like a sunrise.");
+        if (sp.getInt("sunrise_min", 15) > 0) {
+            action("Show me", Ui.TILE, new Runnable() {
+                public void run() {
+                    MainActivity.testSunrise();
+                    startActivity(new Intent(SettingsActivity.this, MainActivity.class));
+                }
+            });
+        }
         heading("Alarm sound");
         final int[] fades = {0, 30, 60, 120};
         int fs = 2;
@@ -494,7 +513,7 @@ public class SettingsActivity extends BaseActivity {
             });
         } else {
             String cur = sp.getString("alarm_radio_url", "");
-            if (cur.length() == 0) { // výchozí = první oblíbená
+            if (cur.length() == 0) { // default = the first favourite
                 org.json.JSONObject o = fav.optJSONObject(0);
                 sp.edit().putString("alarm_radio_url", o.optString("url")).putString("alarm_radio_name", o.optString("name"))
                         .putString("alarm_radio_favicon", o.optString("favicon", "")).apply();
@@ -519,7 +538,7 @@ public class SettingsActivity extends BaseActivity {
                     render();
                 }
             });
-            note("Plays right after you press Stop (and after the morning print). Snooze doesn't start the radio.");
+            note("Plays right after you press Stop. Snooze doesn't start the radio.");
         }
         heading("Test");
         action("Test alarm in 1 minute", Ui.AMBER, new Runnable() {
@@ -558,6 +577,57 @@ public class SettingsActivity extends BaseActivity {
         note("DHMZ: official Croatian service – current conditions from the nearest station (within 60 km) "
                 + "and its 7-day city forecast. Outside Croatia it falls back to Open-Meteo. "
                 + "Open-Meteo: 7 days, worldwide. wttr.in: 3 days, worldwide.");
+
+        heading("Weather warnings");
+        toggle("Show DHMZ warnings", "warn_on", true, new Runnable() {
+            public void run() {
+                sp.edit().putLong("warn_ts", 0).apply();
+                render();
+            }
+        });
+        if (Warnings.enabled(this)) {
+            field("Region", Warnings.region(this), "Split", InputType.TYPE_CLASS_TEXT, new Saver() {
+                public void save(String v) {
+                    sp.edit().putString("warn_region", v).apply();
+                }
+            });
+            java.util.List<String> areas = Warnings.areas(this);
+            if (!areas.isEmpty()) {
+                final String[] names = areas.toArray(new String[0]);
+                int cur = -1;
+                for (int i = 0; i < names.length; i++)
+                    if (names[i].toLowerCase(java.util.Locale.ROOT).contains(Warnings.region(this).toLowerCase(java.util.Locale.ROOT))) cur = i;
+                choices(names, cur, new Pick() {
+                    public void pick(int i) {
+                        sp.edit().putString("warn_region", names[i]).apply();
+                        render();
+                    }
+                });
+            }
+            note("Yellow, orange and red warnings (wind, storms, heat…) appear on standby, the home screen and the weather page. "
+                    + "Makarska is in the Split region. Source: DHMZ via MeteoAlarm, checked every 30 min.");
+            java.util.List<Warnings.Warning> now = Warnings.active(this);
+            note("Last check: " + Warnings.status(this) + (now.isEmpty() ? " · none here now" : ""));
+            for (Warnings.Warning w : now) {
+                TextView t = Ui.text(this, "⚠ " + w.text(), .04f, w.color());
+                t.setPadding(0, px(.01f), 0, 0);
+                content.addView(t);
+            }
+            action("Check now", Ui.TILE, new Runnable() {
+                public void run() {
+                    new Thread(new Runnable() {
+                        public void run() {
+                            Warnings.refresh(SettingsActivity.this, true);
+                            h.post(new Runnable() {
+                                public void run() {
+                                    render();
+                                }
+                            });
+                        }
+                    }).start();
+                }
+            });
+        }
     }
 
     private android.media.MediaPlayer preview;
@@ -644,32 +714,6 @@ public class SettingsActivity extends BaseActivity {
                 + "Easier to paste from the web panel on your phone. Swipe left on the home screen to see it.");
         String addr = RemoteServer.address(this);
         if (addr != null && RemoteServer.enabled(this)) note("Web panel: " + addr);
-    }
-
-    private void printer() {
-        heading("Printer");
-        field("thermoprint server address", Prefs.printerUrl(this), Prefs.DEFAULT_PRINTER,
-                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI, new Saver() {
-                    public void save(String v) {
-                        if (v.length() == 0) v = Prefs.DEFAULT_PRINTER;
-                        if (!v.startsWith("http")) v = "http://" + v;
-                        Prefs.get(SettingsActivity.this).edit().putString("printer", v).apply();
-                    }
-                });
-        field("API token", Prefs.apiToken(this), "from thermoprint → Settings → API",
-                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, new Saver() {
-                    public void save(String v) {
-                        Prefs.get(SettingsActivity.this).edit().putString("api_token", v).apply();
-                    }
-                });
-        action("🖨  Test morning print", Ui.TILE, new Runnable() {
-            public void run() {
-                if (Prefs.printMorning(SettingsActivity.this, true)) {
-                    Toast.makeText(SettingsActivity.this, "Sending…", Toast.LENGTH_SHORT).show();
-                }
-            }
-        });
-        note("The morning print on stop is set per alarm.");
     }
 
     private void mic() {
@@ -874,62 +918,55 @@ public class SettingsActivity extends BaseActivity {
         voiceTest = null;
     }
 
-    // ------------------------------------------------------------------ spotify connect
-    private void spotify() {
+    // ------------------------------------------------------------------ music
+    private void music() {
         final android.content.SharedPreferences sp = Prefs.get(this);
-        heading("Spotify Connect");
-        if (!SpotifyService.available(this)) {
-            note("This build has no Spotify Connect receiver.");
-            return;
+        heading("Music app");
+        final java.util.List<String> pkgs = new java.util.ArrayList<>();
+        for (String k : Music.KNOWN) if (Music.installed(this, k)) pkgs.add(k);
+        String chosen = sp.getString("music_app", "");
+        if (Music.installed(this, chosen) && !pkgs.contains(chosen)) pkgs.add(0, chosen);
+        if (pkgs.isEmpty()) {
+            note("No music app found. Install OpenTune (YouTube Music) or Spotube from F-Droid, then come back here.");
+        } else {
+            String[] names = new String[pkgs.size()];
+            for (int i = 0; i < names.length; i++) names[i] = Music.label(this, pkgs.get(i));
+            choices(names, pkgs.indexOf(Music.pkg(this)), new Pick() {
+                public void pick(int i) {
+                    sp.edit().putString("music_app", pkgs.get(i)).apply();
+                    render();
+                }
+            });
+            note("The ♪ tile on the home screen opens it. Hold the ♪ tile to come back here.");
         }
-        toggle("Clock as a Spotify speaker", "spotify_connect", false, new Runnable() {
-            public void run() {
-                SpotifyService.sync(SettingsActivity.this);
-                render();
-            }
-        });
-        note("Then play music from the Spotify app on your phone or PC: devices icon → \""
-                + sp.getString("spotify_name", "Hodiny") + "\". Both must be on the same Wi-Fi and you need Spotify Premium. "
-                + "After the first connection you can also start music from the clock – the ♪ dock button opens your playlists, albums and artists.");
-        field("Device name", sp.getString("spotify_name", "Hodiny"), "Hodiny",
-                android.text.InputType.TYPE_CLASS_TEXT, new Saver() {
-                    public void save(String v) {
-                        sp.edit().putString("spotify_name", v.trim().length() == 0 ? "Hodiny" : v.trim()).apply();
-                        SpotifyService.restart(SettingsActivity.this);
+        heading("Music control");
+        boolean allowed = Music.sessions(this) != null;
+        note(allowed ? "✓ Allowed – the home screen shows what plays, with play/pause/next."
+                : "Not allowed yet – the home screen can't show or control the music app.");
+        if (!allowed) {
+            action("Allow music control  ›", Ui.AMBER, new Runnable() {
+                public void run() {
+                    try {
+                        startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));
+                    } catch (Exception e) {
+                        Toast.makeText(SettingsActivity.this, "Use the adb command below", Toast.LENGTH_LONG).show();
                     }
-                });
-        TextView l = Ui.text(this, "Quality", .034f, Ui.DIM);
-        l.setPadding(0, px(.03f), 0, 0);
-        content.addView(l);
-        final int[] rates = {96, 160, 320};
-        int cur = sp.getInt("spotify_bitrate", 160), sel = 1;
-        for (int i = 0; i < 3; i++) if (rates[i] == cur) sel = i;
-        choices(new String[]{"Low", "Normal", "High"}, sel, new Pick() {
-            public void pick(int i) {
-                sp.edit().putInt("spotify_bitrate", rates[i]).apply();
-                SpotifyService.restart(SettingsActivity.this);
-                render();
-            }
-        });
-        if (SpotifyService.enabled(this)) {
-            action("Restart receiver", Ui.TILE, new Runnable() {
-                public void run() {
-                    SpotifyService.restart(SettingsActivity.this);
-                    Toast.makeText(SettingsActivity.this, "Restarting…", Toast.LENGTH_SHORT).show();
                 }
             });
-            action("Sign out", Ui.TILE, new Runnable() {
+            note("Or from the PC: adb shell cmd notification allow_listener cz.mathex.hodiny/cz.mathex.hodiny.MediaListener");
+        }
+        heading("Sleep timer");
+        note("Tap ☾ next to the music controls (home screen, standby or Radio) to stop the music after 15–90 minutes. "
+                + "The volume fades out over the last 30 seconds.");
+        if (SleepTimer.active()) {
+            action("Cancel sleep timer (" + SleepTimer.minutesLeft() + " min left)", Ui.TILE, new Runnable() {
                 public void run() {
-                    SpotifyService.logout(SettingsActivity.this);
-                    Toast.makeText(SettingsActivity.this, "Signed out – reconnect from your phone", Toast.LENGTH_SHORT).show();
-                }
-            });
-            liveText(new Runnable() {
-                public void run() {
-                    live.setText("status: " + SpotifyService.status + "\n\n" + SpotifyService.logTail(12));
+                    SleepTimer.set(SettingsActivity.this, 0);
+                    render();
                 }
             });
         }
+        note("Voice: \"play music\", \"pause\", \"next song\", \"play the radio\", \"sleep timer thirty minutes\".");
     }
 
     private void system() {
@@ -944,7 +981,19 @@ public class SettingsActivity extends BaseActivity {
             String addr = RemoteServer.address(this);
             note(addr != null ? "Open " + addr + " on your phone or PC (same Wi-Fi)." : "Connect the clock to Wi-Fi to use the panel.");
         }
-        note("Anyone on your Wi-Fi can open the panel.");
+        if (RemoteServer.enabled(this)) {
+            field("Panel PIN", RemoteServer.pin(this), "no PIN", InputType.TYPE_CLASS_NUMBER, new Saver() {
+                public void save(String v) {
+                    Prefs.get(SettingsActivity.this).edit().putString("remote_pin", v.replaceAll("[^0-9]", "")).apply();
+                    render();
+                }
+            });
+            note(RemoteServer.pin(this).length() > 0
+                    ? "The panel asks for this PIN once per phone/browser. 5 wrong tries lock it for a minute."
+                    : "No PIN: anyone on your Wi-Fi can control the clock. Type a few digits above to lock it.");
+            note("Backup: the panel's Backup section downloads all settings, alarms and radio favourites as one file, "
+                    + "and restores them after a reinstall.");
+        }
 
         heading("System");
         field("Update source (GitHub owner/repo)", Updater.repo(this), "e.g. leon/g04x-launcher",

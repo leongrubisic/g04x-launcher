@@ -18,13 +18,16 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 /**
- * Aktualizace z GitHub Releases (mathexresources/g04x-launcher).
- * Release musí mít tag „v1.5“ apod. a jako přílohu .apk podepsané stejným klíčem.
+ * Updates from GitHub Releases (default: leongrubisic/g04x-launcher, changeable in Settings → System).
+ * The release must have a tag like "v1.5" and an .apk signed with the same key attached.
  */
 final class Updater {
+    static final String DEFAULT_REPO = "leongrubisic/g04x-launcher";
+
     /** GitHub repo ("owner/name") that publishes releases of this build; set in Settings → System. */
     static String repo(Context c) {
-        return Prefs.get(c).getString("update_repo", "").trim();
+        String r = Prefs.get(c).getString("update_repo", "").trim();
+        return r.length() > 0 ? r : DEFAULT_REPO;
     }
 
     private Updater() {}
@@ -37,7 +40,7 @@ final class Updater {
         }
     }
 
-    /** „1.10“ > „1.9“ – porovnání po číslech. */
+    /** "1.10" > "1.9" – compared number by number. */
     static boolean newer(String remote, String local) {
         String[] r = remote.replaceAll("[^0-9.]", "").split("\\.");
         String[] l = local.replaceAll("[^0-9.]", "").split("\\.");

@@ -38,6 +38,38 @@ final class RemoteServer {
         return Prefs.get(c).getBoolean("remote_on", true);
     }
 
+    /** PIN for the panel. A random one is made on first start; an empty PIN switches the check off. */
+    static String pin(Context c) {
+        android.content.SharedPreferences sp = Prefs.get(c);
+        if (!sp.contains("remote_pin")) {
+            String p = String.format(Locale.US, "%04d", new java.security.SecureRandom().nextInt(10000));
+            sp.edit().putString("remote_pin", p).apply();
+            return p;
+        }
+        return sp.getString("remote_pin", "");
+    }
+
+    private static int fails;
+    private static long lockedUntil;
+
+    /** null when the PIN is fine, otherwise the error to send. */
+    private static synchronized String checkPin(Context c, String given) {
+        String want = pin(c);
+        if (want.length() == 0) return null;
+        long now = System.currentTimeMillis();
+        if (now < lockedUntil) return "Too many wrong PINs – wait a minute";
+        if (want.equals(given)) {
+            fails = 0;
+            return null;
+        }
+        if (given != null && given.length() > 0 && ++fails >= 5) {
+            fails = 0;
+            lockedUntil = now + 60000;
+            return "Too many wrong PINs – wait a minute";
+        }
+        return given == null || given.length() == 0 ? "PIN required" : "Wrong PIN";
+    }
+
     /** Starts or stops the server to match the setting. Safe to call repeatedly. */
     static synchronized void sync(final Context c) {
         final Context app = c.getApplicationContext();
@@ -106,11 +138,13 @@ final class RemoteServer {
             String method = req[0];
             String target = req[1];
             int len = 0;
+            String givenPin = null;
             for (int i = 1; i < lines.length; i++) {
                 String l = lines[i].toLowerCase(Locale.US);
                 if (l.startsWith("content-length:")) len = Integer.parseInt(l.substring(15).trim());
+                if (l.startsWith("x-pin:")) givenPin = lines[i].substring(6).trim();
             }
-            byte[] body = new byte[Math.min(len, 64 * 1024)];
+            byte[] body = new byte[Math.min(len, 512 * 1024)];
             int got = 0;
             while (got < body.length) {
                 int n = in.read(body, got, body.length - got);
@@ -124,12 +158,27 @@ final class RemoteServer {
                 path = target.substring(0, q);
                 parseForm(target.substring(q + 1), p);
             }
-            parseForm(new String(body, 0, got, "UTF-8"), p);
+            String raw = new String(body, 0, got, "UTF-8");
+            if (!path.equals("/api/restore")) parseForm(raw, p);
+            if (givenPin == null && p.containsKey("pin")) givenPin = p.get("pin");
 
             OutputStream out = s.getOutputStream();
             if (method.equals("GET") && (path.equals("/") || path.equals("/index.html"))) {
                 send(out, 200, "text/html; charset=utf-8", page(c));
             } else if (path.startsWith("/api/")) {
+                String bad = checkPin(c, givenPin);
+                if (bad != null) {
+                    send(out, 401, "application/json; charset=utf-8",
+                            new JSONObject().put("ok", false).put("auth", true).put("error", bad).toString().getBytes("UTF-8"));
+                    return;
+                }
+                if (path.equals("/api/backup")) {
+                    String day = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new java.util.Date());
+                    send(out, 200, "application/json; charset=utf-8\r\nContent-Disposition: attachment; filename=\"hodiny-backup-" + day + ".json\"",
+                            Backup.export(c).toString(1).getBytes("UTF-8"));
+                    return;
+                }
+                if (path.equals("/api/restore")) p.put("json", raw);
                 JSONObject res;
                 try {
                     res = api(c, method, path.substring(5), p);
@@ -175,7 +224,7 @@ final class RemoteServer {
     }
 
     private static void send(OutputStream out, int code, String type, byte[] body) throws Exception {
-        String head = "HTTP/1.1 " + code + (code == 200 ? " OK" : " Not Found") + "\r\n"
+        String head = "HTTP/1.1 " + code + (code == 200 ? " OK" : code == 401 ? " Unauthorized" : " Not Found") + "\r\n"
                 + "Content-Type: " + type + "\r\n"
                 + "Content-Length: " + body.length + "\r\n"
                 + "Cache-Control: no-store\r\n"
@@ -264,6 +313,45 @@ final class RemoteServer {
             case "radio/stop":
                 RadioService.stop(c);
                 return ok();
+            case "music/play":
+                MAIN.post(new Runnable() {
+                    public void run() {
+                        Music.play(c);
+                    }
+                });
+                return ok();
+            case "music/pause":
+                Music.pause(c);
+                return ok();
+            case "music/next":
+                Music.next(c);
+                return ok();
+            case "music/prev":
+                Music.previous(c);
+                return ok();
+            case "music/stop":
+                Music.stopAll(c);
+                return ok();
+            case "sleep": {
+                final int min = Math.max(0, Math.min(240, num(p, "min", 0)));
+                MAIN.post(new Runnable() {
+                    public void run() {
+                        SleepTimer.set(c, min);
+                        refresh();
+                    }
+                });
+                return ok();
+            }
+            case "restore": {
+                int n = Backup.restore(c, p.get("json"));
+                MAIN.post(new Runnable() {
+                    public void run() {
+                        RemoteServer.sync(c);
+                        refresh();
+                    }
+                });
+                return ok().put("restored", n);
+            }
             case "volume": {
                 AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
                 int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
@@ -299,6 +387,8 @@ final class RemoteServer {
                     e = Prefs.get(c).edit();
                 }
                 if (p.containsKey("repo")) e.putString("update_repo", p.get("repo").trim());
+                if (p.containsKey("sunrise")) e.putInt("sunrise_min", Math.max(0, Math.min(60, num(p, "sunrise", 15))));
+                if (p.containsKey("region")) e.putString("warn_region", p.get("region").trim()).putLong("warn_ts", 0);
                 e.apply();
                 refresh();
                 return ok();
@@ -337,6 +427,25 @@ final class RemoteServer {
         o.put("source", Weather.source(c));
         o.put("calendar", android.text.TextUtils.join("\n", Prefs.calendarUrls(c)));
         o.put("repo", Updater.repo(c));
+        o.put("sleep", SleepTimer.minutesLeft());
+        o.put("sunrise", Prefs.get(c).getInt("sunrise_min", 15));
+        o.put("region", Warnings.region(c));
+        JSONArray warn = new JSONArray();
+        for (Warnings.Warning w : Warnings.active(c)) warn.put(new JSONObject().put("text", w.text()).put("level", w.level));
+        o.put("warnings", warn);
+        android.media.session.MediaController m = Music.external(c);
+        if (m != null) {
+            android.media.MediaMetadata md = m.getMetadata();
+            o.put("music", new JSONObject().put("app", Music.label(c, m.getPackageName())).put("playing", Music.playing(m))
+                    .put("title", md != null && md.getString(android.media.MediaMetadata.METADATA_KEY_TITLE) != null
+                            ? md.getString(android.media.MediaMetadata.METADATA_KEY_TITLE) : "")
+                    .put("artist", md != null && md.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST) != null
+                            ? md.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST) : ""));
+        } else {
+            String mp = Music.pkg(c);
+            o.put("music", mp == null ? JSONObject.NULL : new JSONObject().put("app", Music.label(c, mp)).put("playing", false)
+                    .put("title", "").put("artist", ""));
+        }
         return o;
     }
 

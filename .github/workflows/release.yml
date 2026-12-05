@@ -1,12 +1,13 @@
 name: release
 
-# Změna versionName v AndroidManifest.xml na main → podepsané APK v GitHub Releases (tag v<verze>).
-# Hodiny si ho stáhnou přes ⚙ Nastavení → ⟳ Aktualizovat. Když release pro verzi už existuje, nic se neděje.
-# Ruční spuštění: Actions → release → Run workflow.
+# Changing versionName in AndroidManifest.xml on main → signed APK in GitHub Releases (tag v<version>).
+# The clock downloads it via ⚙ Settings → System → Check for updates. If the release already exists, nothing happens.
+# Manual run: Actions → release → Run workflow.
+# Needs the repository secret KEYSTORE_B64 = output of `base64 -w0 hodiny.keystore` (see docs/INSTALL.md).
 on:
   push:
     branches: [main]
-    paths: ['AndroidManifest.xml', 'src/**', 'res/**', 'connect/**', '.github/workflows/release.yml']
+    paths: ['AndroidManifest.xml', 'src/**', 'res/**', 'assets/**', 'lib/**', '.github/workflows/release.yml']
   workflow_dispatch:
 
 permissions:
@@ -18,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Verze
+      - name: Version
         id: ver
         env:
           GH_TOKEN: ${{ github.token }}
@@ -26,41 +27,30 @@ jobs:
           VER=$(grep -o 'versionName="[^"]*"' AndroidManifest.xml | cut -d'"' -f2)
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           if gh release view "v$VER" >/dev/null 2>&1; then
-            echo "Release v$VER už existuje – pro nové vydání zvyš versionName."
+            echo "Release v$VER already exists – bump versionName for a new release."
             echo "skip=1" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Android nástroje
+      - name: Android tools
         if: steps.ver.outputs.skip != '1'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq android-sdk-platform-23 aapt dalvik-exchange apksigner zipalign
 
-      - name: Podpisový klíč
+      - name: Signing key
         if: steps.ver.outputs.skip != '1'
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
         run: |
-          if [ -z "$KEYSTORE_B64" ]; then echo "Chybí secret KEYSTORE_B64"; exit 1; fi
+          if [ -z "$KEYSTORE_B64" ]; then echo "::error::Secret KEYSTORE_B64 is missing"; exit 1; fi
           echo "$KEYSTORE_B64" | tr -d ' \r\n' | base64 -d > hodiny.keystore
-          echo "sha256 klíče: $(sha256sum hodiny.keystore | cut -d' ' -f1)"
+          echo "key sha256: $(sha256sum hodiny.keystore | cut -d' ' -f1)"
           if ! keytool -list -keystore hodiny.keystore -storepass hodiny >/dev/null 2>&1; then
-            echo "::error::KEYSTORE_B64 není platný keystore – vlož výstup 'base64 -w0 hodiny.keystore' (jeden řádek, nic navíc)"
+            echo "::error::KEYSTORE_B64 is not a valid keystore – paste the output of 'base64 -w0 hodiny.keystore' (one line, nothing else)"
             exit 1
           fi
 
-      - name: Go (Spotify Connect)
-        if: steps.ver.outputs.skip != '1'
-        uses: actions/setup-go@v5
-        with:
-          go-version: '1.25.5'
-          cache: false
-
-      - name: Spotify Connect přijímač
-        if: steps.ver.outputs.skip != '1'
-        run: ./connect/build.sh
-
-      - name: Sestavení
+      - name: Build
         if: steps.ver.outputs.skip != '1'
         run: ./build.sh
 

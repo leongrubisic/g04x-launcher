@@ -14,7 +14,7 @@ import android.widget.Toast;
 
 import java.util.List;
 
-/** Seznam budíků: ťuknutí = upravit, přepínač vpravo = zapnout / vypnout, „+ Nový“ nahoře. */
+/** List of alarms: tap = edit, switch on the right = on / off, "+ New" at the top. */
 public class AlarmsActivity extends BaseActivity {
     private LinearLayout list;
 
@@ -51,7 +51,7 @@ public class AlarmsActivity extends BaseActivity {
         addTestTile();
     }
 
-    /** „Zkusit za 1 min“: projde celou cestou budíku včetně zvuku – pro klid duše. */
+    /** "Try in 1 min": goes through the whole alarm path including the sound – for peace of mind. */
     private void addTestTile() {
         LinearLayout t = Ui.box(this, false);
         t.setGravity(Gravity.CENTER_VERTICAL);
@@ -118,7 +118,7 @@ public class AlarmsActivity extends BaseActivity {
             TextView time = Ui.text(this, a.timeText(), .13f, a.on ? Ui.INK : Ui.DIM);
             time.setTypeface(Ui.light());
             txt.addView(time);
-            txt.addView(Ui.text(this, a.daysText() + (a.print ? "   ·   🖨 morning print" : ""), .045f, Ui.DIM),
+            txt.addView(Ui.text(this, a.daysText(), .045f, Ui.DIM),
                     Ui.top(this, .01f));
             row.addView(txt, Ui.lp(0, -2, 1f));
 
@@ -171,7 +171,7 @@ public class AlarmsActivity extends BaseActivity {
         Toast.makeText(this, "Alarm rings in " + s, Toast.LENGTH_SHORT).show();
     }
 
-    /** Nový (a == null) nebo existující budík – vlastní obrazovka s kolečky. */
+    /** New (a == null) or existing alarm – its own screen with wheels. */
     private void edit(final Alarms.Alarm existing) {
         startActivity(new android.content.Intent(this, AlarmEditActivity.class)
                 .putExtra("id", existing != null ? existing.id : -1));
@@ -187,7 +187,7 @@ public class AlarmsActivity extends BaseActivity {
                 return v < 10 ? "0" + v : String.valueOf(v);
             }
         });
-        p.setDescendantFocusability(NumberPicker.FOCUS_BLOCK_DESCENDANTS); // bez klávesnice
+        p.setDescendantFocusability(NumberPicker.FOCUS_BLOCK_DESCENDANTS); // no keyboard
         return p;
     }
 

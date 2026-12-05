@@ -23,8 +23,8 @@ import org.json.JSONObject;
 import java.net.URLEncoder;
 
 /**
- * Internetová rádia z radio-browser.info: ★ oblíbené jako velké dlaždice (ťuknout = hrát, podržet = odebrat),
- * pod nimi nejposlouchanější české stanice a hledání.
+ * Internet radio from radio-browser.info: ★ favourites as big tiles (tap = play, hold = remove),
+ * below them the most played Croatian stations and search.
  */
 public class RadioActivity extends BaseActivity {
     private static final String[] SERVERS = {"de1", "nl1", "at1", "de2", "fi1"};
@@ -46,7 +46,7 @@ public class RadioActivity extends BaseActivity {
         root.setBackgroundColor(Ui.BG);
         root.setPadding(px(.0625f), px(.0375f), px(.0625f), 0);
 
-        // horní lišta: zpět · hledání · stop
+        // top bar: back · search · stop
         LinearLayout bar = Ui.box(this, false);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.addView(Ui.back(this));
@@ -93,6 +93,22 @@ public class RadioActivity extends BaseActivity {
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, px(.125f));
         sl.leftMargin = px(.025f);
         bar.addView(stop, sl);
+
+        // sleep timer: tap to cycle off → 15 → 30 → 45 → 60 → 90 min
+        final TextView sleep = Ui.text(this, SleepTimer.label(), .044f, SleepTimer.active() ? Ui.AMBER : Ui.INK);
+        sleep.setGravity(Gravity.CENTER);
+        sleep.setBackground(Ui.tile(this, Ui.TILE, .033f));
+        sleep.setPadding(px(.033f), 0, px(.033f), 0);
+        sleep.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                SleepTimer.set(RadioActivity.this, SleepTimer.nextStep());
+                sleep.setText(SleepTimer.label());
+                sleep.setTextColor(SleepTimer.active() ? Ui.AMBER : Ui.INK);
+            }
+        });
+        LinearLayout.LayoutParams sll = new LinearLayout.LayoutParams(-2, px(.125f));
+        sll.leftMargin = px(.02f);
+        bar.addView(sleep, sll);
         root.addView(bar, new LinearLayout.LayoutParams(-1, px(.14f)));
 
         ScrollView sv = new ScrollView(this);
@@ -176,7 +192,7 @@ public class RadioActivity extends BaseActivity {
         render();
     }
 
-    /** query == null → nejposlouchanější české stanice. */
+    /** query == null → the most played Croatian stations. */
     private void load(final String query, final String title) {
         final String q = query != null ? query : "countrycode=HR&order=clickcount&reverse=true&limit=40";
         heading = title != null ? title : "MOST PLAYED IN CROATIA";
@@ -223,7 +239,7 @@ public class RadioActivity extends BaseActivity {
                 JSONObject o = fav.optJSONObject(i);
                 favCard(row, o.optString("name"), o.optString("url"), favIcon(o));
             }
-            for (int i = fav.length() % 3; i != 0 && i < 3; i++) { // dorovnat poslední řádek
+            for (int i = fav.length() % 3; i != 0 && i < 3; i++) { // fill up the last row
                 View spacer = new View(this);
                 LinearLayout.LayoutParams p = Ui.lp(0, -1, 1f);
                 p.leftMargin = px(.025f);
@@ -252,7 +268,7 @@ public class RadioActivity extends BaseActivity {
         list.addView(t);
     }
 
-    /** Favicon oblíbené stanice; starší oblíbené ho nemají → zkusit najít ve výsledcích. */
+    /** Favicon of a favourite station; older favourites don't have it → try to find it in the results. */
     private String favIcon(JSONObject fav) {
         String f = fav.optString("favicon", "");
         if (f.length() > 0) return f;

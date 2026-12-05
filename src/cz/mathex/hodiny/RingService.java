@@ -20,8 +20,8 @@ import android.os.PowerManager;
 import java.lang.ref.WeakReference;
 
 /**
- * Zvonění budíku jako služba na popředí: zvuk hraje, i kdyby se obrazovka budíku neotevřela.
- * Obrazovka (RingActivity), oznámení i fyzická tlačítka jen posílají „odložit“ / „vypnout“.
+ * Alarm ringing as a foreground service: the sound plays even if the alarm screen didn't open.
+ * The screen (RingActivity), the notification and the hardware buttons only send "snooze" / "stop".
  */
 public class RingService extends Service {
     static final String START = "cz.mathex.hodiny.ring.START";
@@ -76,7 +76,7 @@ public class RingService extends Service {
             }
         } else if (SNOOZE.equals(a)) {
             if (ringing) {
-                Prefs.get(this).edit().putInt("auto_snoozes", 0).apply(); // odložil člověk → je u budíku
+                Prefs.get(this).edit().putInt("auto_snoozes", 0).apply(); // a person snoozed → someone is at the alarm
                 Alarms.snooze(this, alarmId);
                 stopAll();
             }
@@ -104,7 +104,7 @@ public class RingService extends Service {
                 .setPriority(Notification.PRIORITY_MAX)
                 .setOngoing(true)
                 .setContentIntent(openPi)
-                .setFullScreenIntent(openPi, true) // druhá cesta, jak otevřít obrazovku budíku
+                .setFullScreenIntent(openPi, true) // second way to open the alarm screen
                 .addAction(android.R.drawable.ic_media_pause, "Snooze", snoozePi)
                 .addAction(android.R.drawable.ic_lock_idle_alarm, "Stop", stopPi)
                 .build();
@@ -162,7 +162,7 @@ public class RingService extends Service {
             } catch (Exception ignored) {
             }
         }
-        // žádný zvuk nenalezen – aspoň tónem
+        // no sound found – at least a tone
         try {
             tone = new ToneGenerator(AudioManager.STREAM_ALARM, 100);
             tone.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, (int) AUTO_SNOOZE);
@@ -170,7 +170,7 @@ public class RingService extends Service {
         }
     }
 
-    /** Nikdo nereaguje: 2× se budík sám odloží, potřetí ztichne (ať nezvoní celý víkend). */
+    /** Nobody reacts: the alarm snoozes itself twice, the third time it goes quiet (so it doesn't ring all weekend). */
     private void autoSnooze() {
         if (!ringing) return;
         int n = Prefs.get(this).getInt("auto_snoozes", 0);
@@ -188,13 +188,11 @@ public class RingService extends Service {
     private void dismiss() {
         Alarms.clearSnooze(this);
         Alarms.schedule(this);
-        Alarms.Alarm a = Alarms.find(Alarms.load(this), alarmId);
-        if (a != null && a.print) Prefs.printMorning(this, true); // výsledek ukáže toast
         stopAll();
         startRadio(getApplicationContext());
     }
 
-    /** Po vypnutí budíku pustit zvolenou stanici (Nastavení → Budík). */
+    /** After the alarm is stopped, play the chosen station (Settings → Alarm). */
     static void startRadio(final android.content.Context c) {
         android.content.SharedPreferences sp = Prefs.get(c);
         if (!sp.getBoolean("alarm_radio", false)) return;
@@ -206,7 +204,7 @@ public class RingService extends Service {
             public void run() {
                 RadioService.play(c, name, url, fav);
             }
-        }, 1500); // až zvonění uvolní zvuk
+        }, 1500); // once the ringing has released the audio
     }
 
     private void stopAll() {

@@ -6,7 +6,7 @@ import android.content.Intent;
 
 import java.util.List;
 
-/** Zazvonění budíku + přeplánování po restartu / změně času / aktualizaci aplikace. */
+/** Rings the alarm + re-plans after a reboot / time change / app update. */
 public class AlarmReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent i) {
@@ -26,19 +26,19 @@ public class AlarmReceiver extends BroadcastReceiver {
             id = Alarms.snoozeOf(c);
             Alarms.clearSnooze(c);
         } else {
-            Prefs.get(c).edit().putInt("auto_snoozes", 0).apply(); // nový budík, ne odložení
+            Prefs.get(c).edit().putInt("auto_snoozes", 0).apply(); // a new alarm, not a snooze
             List<Alarms.Alarm> list = Alarms.load(c);
             Alarms.Alarm a = Alarms.find(list, id);
-            if (a != null && a.days == 0) a.on = false; // jednorázový se po zazvonění vypne
-            Alarms.save(c, list); // zároveň naplánuje další
+            if (a != null && a.days == 0) a.on = false; // a one-time alarm switches itself off after ringing
+            Alarms.save(c, list); // also schedules the next one
         }
         Alarms.schedule(c);
-        RingService.start(c, id); // zvuk – nezávisle na obrazovce
+        RingService.start(c, id); // sound – independent of the screen
         try {
             c.startActivity(new Intent(c, RingActivity.class).putExtra("alarm_id", id)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NO_USER_ACTION));
         } catch (Exception ignored) {
-            // obrazovku jde otevřít i z oznámení; zvoní se tak jako tak
+            // the screen can also be opened from the notification; it rings either way
         }
     }
 }

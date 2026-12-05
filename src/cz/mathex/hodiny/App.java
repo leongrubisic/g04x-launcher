@@ -14,8 +14,8 @@ import java.util.Date;
 import java.util.Locale;
 
 /**
- * Watchdog: při pádu aplikace zapíše chybu a za 2 s launcher znovu spustí;
- * každých 30 min (a po startu) zkontroluje, že je naplánovaný nejbližší budík.
+ * Watchdog: when the app crashes it records the error and restarts the launcher after 2 s;
+ * every 30 min (and after start) it checks that the nearest alarm is scheduled.
  */
 public class App extends Application {
     static final String CHECK = "cz.mathex.hodiny.CHECK";
@@ -23,10 +23,6 @@ public class App extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
-        try {
-            SpotifyService.sync(this); // Spotify Connect přijímač, pokud je zapnutý
-        } catch (Exception ignored) {
-        }
         final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
             public void uncaughtException(Thread t, Throwable e) {
@@ -40,7 +36,7 @@ public class App extends Application {
                             .putString("last_crash", when + " – " + trace)
                             .putInt("crash_count", Prefs.get(App.this).getInt("crash_count", 0) + 1)
                             .commit();
-                    // za 2 s znovu otevřít plochu
+                    // reopen the home screen after 2 s
                     Intent i = new Intent(App.this, MainActivity.class)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
                     PendingIntent pi = PendingIntent.getActivity(App.this, 9, i, PendingIntent.FLAG_CANCEL_CURRENT);
@@ -56,7 +52,7 @@ public class App extends Application {
         RemoteServer.sync(this); // web control panel on port 8080
     }
 
-    /** Pravidelná kontrola budíků (přežije i to, že by se plán někde ztratil). */
+    /** Regular alarm check (survives even if the schedule got lost somewhere). */
     static void scheduleChecks(Context c) {
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         PendingIntent pi = PendingIntent.getBroadcast(c, 8, new Intent(c, AlarmReceiver.class).setAction(CHECK),
@@ -65,7 +61,7 @@ public class App extends Application {
                 AlarmManager.INTERVAL_HALF_HOUR, pi);
     }
 
-    /** Text pro nastavení: stav watchdogu. */
+    /** Text for settings: watchdog status. */
     static String status(Context c) {
         int n = Prefs.get(c).getInt("crash_count", 0);
         String last = Prefs.get(c).getString("last_crash", null);

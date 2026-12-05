@@ -5,23 +5,23 @@ import android.media.AudioRecord;
 import android.media.MediaRecorder;
 
 /**
- * Poslouchá mikrofon a počítá spektrum (FFT 512), hlasitost a údery (beat) pro párty mód.
- * Výsledky čte UI vlákno z volatile polí; údery počítá čítač beats.
+ * Listens to the microphone and computes the spectrum (FFT 512), loudness and beats for party mode.
+ * The UI thread reads the results from volatile fields; beats are counted by the beats counter.
  */
 final class PartyAudio {
     static final int BANDS = 24;
     private static final int RATE = 22050, N = 512;
 
-    final float[] bands = new float[BANDS]; // 0..1, vyhlazené
-    volatile float level;                   // 0..1 celková hlasitost (s automatickým ziskem)
-    volatile int beats;                     // zvyšuje se při každém úderu
+    final float[] bands = new float[BANDS]; // 0..1, smoothed
+    volatile float level;                   // 0..1 overall loudness (with automatic gain)
+    volatile int beats;                     // goes up on every beat
     volatile boolean running, failed;
 
     private Thread thread;
     private final int[] binLo = new int[BANDS], binHi = new int[BANDS];
 
     PartyAudio() {
-        // pásma logaritmicky 60 Hz – 9 kHz
+        // bands spaced logarithmically 60 Hz – 9 kHz
         double lo = 60, hi = 9000;
         for (int b = 0; b < BANDS; b++) {
             double f0 = lo * Math.pow(hi / lo, b / (double) BANDS);
@@ -53,7 +53,7 @@ final class PartyAudio {
         AudioRecord rec = null;
         try {
             int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
-            // mikrofon mohl ještě držet detektor tlesknutí na ploše → pár pokusů
+            // the home screen's clap detector may still hold the microphone → a few tries
             for (int i = 0; i < 6 && running; i++) {
                 rec = new AudioRecord(MediaRecorder.AudioSource.MIC, RATE, AudioFormat.CHANNEL_IN_MONO,
                         AudioFormat.ENCODING_PCM_16BIT, Math.max(min, N * 8));
@@ -91,7 +91,7 @@ final class PartyAudio {
                 }
                 fft(re, im);
                 float rms = (float) Math.sqrt(sum / N);
-                gain = Math.max(rms, gain * .9985f); // automatický zisk: pomalu zapomíná maximum
+                gain = Math.max(rms, gain * .9985f); // automatic gain: slowly forgets the maximum
                 level = Math.min(1f, rms / Math.max(.004f, gain));
 
                 float frameMax = 0;
@@ -107,10 +107,10 @@ final class PartyAudio {
                 bandMax = Math.max(frameMax, bandMax * .997f);
                 for (int b = 0; b < BANDS; b++) {
                     float v = Math.min(1f, raw[b] / Math.max(.05f, bandMax));
-                    bands[b] = v > bands[b] ? v : bands[b] * .82f + v * .18f; // rychlý náběh, pomalý pád
+                    bands[b] = v > bands[b] ? v : bands[b] * .82f + v * .18f; // fast attack, slow decay
                 }
 
-                // úder: energie basů výrazně nad průměrem poslední sekundy
+                // beat: bass energy well above the average of the last second
                 float bass = raw[0] + raw[1] + raw[2] + raw[3] + raw[4];
                 float avg = 0;
                 for (float x : hist) avg += x;
@@ -136,7 +136,7 @@ final class PartyAudio {
         }
     }
 
-    /** Radix-2 FFT na místě. */
+    /** In-place radix-2 FFT. */
     private static void fft(float[] re, float[] im) {
         int n = re.length;
         for (int i = 1, j = 0; i < n; i++) {

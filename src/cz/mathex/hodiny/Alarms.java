@@ -14,8 +14,8 @@ import java.util.Calendar;
 import java.util.List;
 
 /**
- * Vlastní budíky (nezávislé na systémové aplikaci Hodiny).
- * Ukládají se jako JSON v SharedPreferences, naplánovaný je vždy jen ten nejbližší přes setAlarmClock.
+ * Our own alarms (independent of the system Clock app).
+ * Stored as JSON in SharedPreferences; only the nearest one is scheduled, via setAlarmClock.
  */
 final class Alarms {
     static final String[] DAY_NAMES = {"Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"};
@@ -24,9 +24,8 @@ final class Alarms {
     static final int SUNRISE_MIN = 10;
 
     static final class Alarm {
-        int id, hour, minute, days; // days: bit 0 = pondělí … bit 6 = neděle, 0 = jednorázový
+        int id, hour, minute, days; // days: bit 0 = Monday … bit 6 = Sunday, 0 = one-time
         boolean on = true;
-        boolean print; // po vypnutí vytisknout ranní zprávu
 
         String daysText() {
             if (days == 0) return "once";
@@ -66,7 +65,6 @@ final class Alarms {
                 a.minute = o.getInt("m");
                 a.days = o.optInt("d", 0);
                 a.on = o.optBoolean("on", true);
-                a.print = false; // printer removed
                 out.add(a);
             }
         } catch (Exception ignored) {
@@ -83,7 +81,7 @@ final class Alarms {
         JSONArray arr = new JSONArray();
         try {
             for (Alarm a : list) {
-                arr.put(new JSONObject().put("id", a.id).put("h", a.hour).put("m", a.minute).put("d", a.days).put("on", a.on).put("p", a.print));
+                arr.put(new JSONObject().put("id", a.id).put("h", a.hour).put("m", a.minute).put("d", a.days).put("on", a.on));
             }
         } catch (Exception ignored) {
         }
@@ -102,7 +100,7 @@ final class Alarms {
         return null;
     }
 
-    /** Nejbližší čas zazvonění pro budík (ms), nebo -1. */
+    /** Next ring time for an alarm (ms), or -1. */
     static long nextTrigger(Alarm a, long now) {
         if (!a.on) return -1;
         Calendar c = Calendar.getInstance();
@@ -113,7 +111,7 @@ final class Alarms {
         c.set(Calendar.MILLISECOND, 0);
         for (int d = 0; d <= 7; d++) {
             if (c.getTimeInMillis() > now) {
-                int idx = (c.get(Calendar.DAY_OF_WEEK) + 5) % 7; // pondělí = 0
+                int idx = (c.get(Calendar.DAY_OF_WEEK) + 5) % 7; // Monday = 0
                 if (a.days == 0 || (a.days & (1 << idx)) != 0) return c.getTimeInMillis();
             }
             c.add(Calendar.DAY_OF_MONTH, 1);
@@ -121,11 +119,21 @@ final class Alarms {
         return -1;
     }
 
+    /** Next ring of a switched-on alarm (snooze not counted), or -1. */
+    static long nextReal(Context c) {
+        long now = System.currentTimeMillis(), best = -1;
+        for (Alarm a : load(c)) {
+            long t = nextTrigger(a, now);
+            if (t > 0 && (best < 0 || t < best)) best = t;
+        }
+        return best;
+    }
+
     static long snoozeAt(Context c) {
         return sp(c).getLong("snooze", 0);
     }
 
-    /** Id budíku, který je právě odložený (aby se po odložení vědělo, jestli tisknout). */
+    /** Id of the alarm that is snoozed right now. */
     static int snoozeOf(Context c) {
         return sp(c).getInt("snooze_of", 0);
     }
@@ -140,7 +148,7 @@ final class Alarms {
         sp(c).edit().remove("snooze").apply();
     }
 
-    /** Čas, na který by měl být naplánovaný nejbližší budík (nebo odložení); -1 = žádný. */
+    /** Time the nearest alarm (or snooze) should be scheduled for; -1 = none. */
     static long expectedNext(Context c) {
         long now = System.currentTimeMillis(), best = -1;
         for (Alarm a : load(c)) {
@@ -152,7 +160,7 @@ final class Alarms {
         return best;
     }
 
-    /** Zkušební budík: projde celou cestou (plánování, služba, zvuk, obrazovka) za `seconds` s. */
+    /** Test alarm: goes through the whole path (scheduling, service, sound, screen) in `seconds` s. */
     static long test(Context c, int seconds) {
         long at = System.currentTimeMillis() + seconds * 1000L;
         sp(c).edit().putLong("snooze", at).putInt("snooze_of", 0).apply();
@@ -160,7 +168,7 @@ final class Alarms {
         return at;
     }
 
-    /** Naplánuje nejbližší budík (nebo odložení). Volat po každé změně, po startu a po změně času. */
+    /** Schedules the nearest alarm (or snooze). Call after every change, after boot and after a time change. */
     static void schedule(Context c) {
         long now = System.currentTimeMillis();
         long best = -1;
@@ -179,7 +187,7 @@ final class Alarms {
         }
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         Intent fire = new Intent(c, AlarmReceiver.class).setAction("cz.mathex.hodiny.FIRE");
-        // svítání: 10 min před skutečným budíkem (ne před odložením) pomalu rozsvítit žárovku
+        // clears the old bulb sunrise alarm (the sunrise is now done on screen by MainActivity)
         Intent sun = new Intent(c, AlarmReceiver.class).setAction("cz.mathex.hodiny.SUNRISE");
         PendingIntent sunPi = PendingIntent.getBroadcast(c, 2, sun, PendingIntent.FLAG_UPDATE_CURRENT);
         long sunAt = best - SUNRISE_MIN * 60000L;

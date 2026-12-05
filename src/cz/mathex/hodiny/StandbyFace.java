@@ -21,8 +21,8 @@ import java.util.Locale;
 import java.util.TimeZone;
 
 /**
- * Vzhled standby, když nic nehraje. Kreslí se celé ručně a všechny rozměry se odvozují od velikosti
- * pohledu – stejná třída tak slouží i jako malý náhled v nastavení.
+ * Standby face when nothing plays. Drawn entirely by hand and every size is derived from the size of
+ * the view – so the same class also serves as the small preview in settings.
  */
 public class StandbyFace extends View {
     static final int CLASSIC = 0, ANALOG = 1, FLIP = 2, WORDS = 3, SUN = 4, DOTS = 5,
@@ -60,22 +60,22 @@ public class StandbyFace extends View {
     private final TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rf = new RectF();
     private Drawable alarmIcon;
-    private int ambient; // barva žárovky (0 = nepoužívat)
+    private int ambient; // ambient colour (0 = none)
     private int lastHour = -1;
-    private long celebStart; // animace o celé hodině
-    private long pokeStart; // reakce očiček
+    private long celebStart; // animation on the full hour
+    private long pokeStart; // reaction of the eyes
     private int pokeKind;
     static final int POKE_WAVE = 0, POKE_CLAP = 1, POKE_TOUCH = 2;
-    private int frameMs = 50; // animované vzhledy ~20 fps (náhledy pomaleji)
+    private int frameMs = 50; // animated faces ~20 fps (previews slower)
     private final android.graphics.Path path = new android.graphics.Path();
     private final java.util.Random rnd = new java.util.Random();
 
-    // překlápění
+    // flipping
     private String flipShown = "", flipOld = "";
     private long flipStart;
     private static final long FLIP_MS = 520;
 
-    // slovy – cache, ať se layout nepočítá každou sekundu
+    // in words – cached so the layout isn't computed every second
     private String wordsKey = "";
     private StaticLayout wordsLayout;
 
@@ -86,19 +86,19 @@ public class StandbyFace extends View {
         alarmIcon.setTint(Ui.AMBER);
     }
 
-    /** Oblíbené vzhledy (bitová maska); 0 = žádné vybrané → všechny. */
+    /** Favourite faces (bit mask); 0 = none selected → all. */
     static int favs(Context c) {
         return Prefs.get(c).getInt("standby_favs", 0);
     }
 
-    /** Střídání: 0 = ne, 1 = každý den, 2 = každou hodinu. */
+    /** Rotation: 0 = no, 1 = every day, 2 = every hour. */
     static int rotation(Context c) {
         android.content.SharedPreferences sp = Prefs.get(c);
-        if (!sp.contains("standby_rotate") && sp.getBoolean("standby_random", false)) return 1; // starší volba
+        if (!sp.contains("standby_rotate") && sp.getBoolean("standby_random", false)) return 1; // older setting
         return sp.getInt("standby_rotate", 0);
     }
 
-    /** Vzhledy, mezi kterými se střídá (oblíbené, nebo všechny). */
+    /** Faces to rotate between (favourites, or all). */
     static int[] pool(Context c) {
         int f = favs(c), n = 0;
         for (int i = 0; i < COUNT; i++) if ((f & (1 << i)) != 0) n++;
@@ -107,7 +107,7 @@ public class StandbyFace extends View {
         return out;
     }
 
-    /** Vzhled, který se má ukázat teď. */
+    /** The face to show now. */
     static int resolve(Context c) {
         int rot = rotation(c);
         if (rot > 0) {
@@ -128,19 +128,19 @@ public class StandbyFace extends View {
         invalidate();
     }
 
-    /** Malý náhled v nastavení – animace stačí pomaleji. */
+    /** Small preview in settings – slower animation is enough. */
     void setPreview(boolean on) {
         frameMs = on ? 120 : 50;
     }
 
-    /** Barva podle chytré žárovky (Láva, Bauhaus, Memphis, Pop art); 0 = vlastní barvy. */
+    /** Ambient colour for Lava, Bauhaus, Memphis, Pop art; 0 = own colours. */
     void setAmbient(int color) {
         if (color == ambient) return;
         ambient = color;
         invalidate();
     }
 
-    /** Reakce na mávnutí / tlesknutí / dotek – teď jen Očička. Vrací true, když se na reakci vyplatí počkat. */
+    /** Reaction to a wave / clap / touch – only the Eyes face for now. Returns true when the reaction is worth waiting for. */
     boolean poke(int kind) {
         if (style != EYES || getVisibility() != VISIBLE) return false;
         pokeKind = kind;
@@ -182,7 +182,7 @@ public class StandbyFace extends View {
         super.onDetachedFromWindow();
     }
 
-    // ------------------------------------------------------------------ kreslení
+    // ------------------------------------------------------------------ drawing
     @Override
     protected void onDraw(Canvas c) {
         if (getWidth() == 0 || getHeight() == 0) return;
@@ -210,7 +210,7 @@ public class StandbyFace extends View {
         if (style == EYES || style == LAVA || style == WATER || style == ORBIT) postInvalidateDelayed(frameMs);
     }
 
-    /** O celé hodině se přes vzhled rozběhnou kruhy (náhledy ne). */
+    /** On the full hour circles spread over the face (not in previews). */
     private void celebrate(Canvas c, Calendar now) {
         int hr = now.get(Calendar.HOUR_OF_DAY);
         if (lastHour != -1 && hr != lastHour && frameMs == 50) celebStart = SystemClock.uptimeMillis();
@@ -273,7 +273,7 @@ public class StandbyFace extends View {
         c.drawText(s, x, cy - (fm.ascent + fm.descent) / 2, p);
     }
 
-    /** Velikost písma, aby text nebyl širší než maxW. */
+    /** Font size so the text isn't wider than maxW. */
     private float fit(String s, float size, float maxW, android.graphics.Typeface tf, float spacing) {
         p.setTypeface(tf);
         p.setTextSize(size);
@@ -283,7 +283,7 @@ public class StandbyFace extends View {
         return w > maxW ? size * maxW / w : size;
     }
 
-    /** Řádek budíku (ikona + čas + odpočet) se středem v cx; align LEFT/RIGHT/CENTER. */
+    /** Alarm row (icon + time + countdown) centred on cx; align LEFT/RIGHT/CENTER. */
     private void alarm(Canvas c, float x, float cy, float size, Paint.Align align) {
         if (alarmTime == null) return;
         p.setTypeface(Ui.medium());
@@ -302,7 +302,7 @@ public class StandbyFace extends View {
         }
     }
 
-    // ------------------------------------------------------------------ 0 klasický
+    // ------------------------------------------------------------------ 0 classic
     private void classic(Canvas c, Calendar now) {
         float W = getWidth(), H = getHeight();
         String t = time(now);
@@ -319,7 +319,7 @@ public class StandbyFace extends View {
         alarm(c, W / 2, H * .86f, H * .05f, Paint.Align.CENTER);
     }
 
-    // ------------------------------------------------------------------ 1 ručičky
+    // ------------------------------------------------------------------ 1 hands
     private void analog(Canvas c, Calendar now) {
         float W = getWidth(), H = getHeight();
         float R = Math.min(H * .42f, W * .26f);
@@ -329,7 +329,7 @@ public class StandbyFace extends View {
         p.setStyle(Paint.Style.FILL);
         p.setColor(Ui.TILE);
         c.drawCircle(cx, cy, R, p);
-        // značky hodin
+        // hour marks
         for (int i = 0; i < 60; i++) {
             double a = Math.PI * 2 * i / 60;
             float sx = (float) Math.sin(a), sy = (float) -Math.cos(a);
@@ -356,7 +356,7 @@ public class StandbyFace extends View {
         p.setColor(Ui.TILE);
         c.drawCircle(cx, cy, R * .025f, p);
 
-        // pravý sloupec
+        // right column
         float x = cx + R + W * .07f;
         float colW = W - x - W * .04f;
         String day = new SimpleDateFormat("EEEE", CS).format(now.getTime());
@@ -376,7 +376,7 @@ public class StandbyFace extends View {
         c.drawLine(cx - tx * len * .14f, cy - ty * len * .14f, cx + tx * len, cy + ty * len, p);
     }
 
-    // ------------------------------------------------------------------ 2 překlápěcí
+    // ------------------------------------------------------------------ 2 flip clock
     private void flip(Canvas c, Calendar now) {
         float W = getWidth(), H = getHeight();
         int hh = now.get(Calendar.HOUR_OF_DAY), mm = now.get(Calendar.MINUTE);
@@ -412,7 +412,7 @@ public class StandbyFace extends View {
         if (prog < 1f) postInvalidateOnAnimation();
     }
 
-    /** Jedna kartička: horní půlka nová číslice, dolní stará, mezi nimi se překlápí list. */
+    /** One card: top half the new digit, bottom half the old one, the leaf flips between them. */
     private void card(Canvas c, float x, float y, float w, float h, String oldD, String newD, float prog) {
         float mid = y + h / 2, r = w * .1f;
         drawHalf(c, x, y, w, h, newD, true, 1f, r);
@@ -518,7 +518,7 @@ public class StandbyFace extends View {
     }
 
     // ------------------------------------------------------------------ 4 slunce
-    /** Východ a západ slunce (hodiny jako desetinné číslo, místní čas) – zjednodušený výpočet NOAA. */
+    /** Sunrise and sunset (hours as a decimal, local time) – simplified NOAA calculation. */
     static double[] sunTimes(Calendar day) {
         int doy = day.get(Calendar.DAY_OF_YEAR);
         double decl = Math.toRadians(23.44) * Math.sin(2 * Math.PI * (284 + doy) / 365.0);
@@ -526,7 +526,7 @@ public class StandbyFace extends View {
         double cosW = (Math.cos(Math.toRadians(90.833)) - Math.sin(lat) * Math.sin(decl))
                 / (Math.cos(lat) * Math.cos(decl));
         cosW = Math.max(-1, Math.min(1, cosW));
-        double w0 = Math.toDegrees(Math.acos(cosW)) / 15.0; // hodin od poledne
+        double w0 = Math.toDegrees(Math.acos(cosW)) / 15.0; // hours from noon
         double b = 2 * Math.PI * (doy - 81) / 364.0;
         double eot = 9.87 * Math.sin(2 * b) - 7.53 * Math.cos(b) - 1.5 * Math.sin(b); // minuty
         double tz = TimeZone.getDefault().getOffset(day.getTimeInMillis()) / 3600000.0;
@@ -554,7 +554,7 @@ public class StandbyFace extends View {
             f = since / nightLen;
         }
 
-        // dráha
+        // path
         p.setShader(null);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(Math.max(1f, H * .006f));
@@ -564,7 +564,7 @@ public class StandbyFace extends View {
         rf.set(cx - rA, hy - rA, cx + rA, hy + rA);
         c.drawArc(rf, 180, 180, false, p);
         p.setPathEffect(null);
-        // uražená část dráhy
+        // travelled part of the path
         p.setColor(day ? 0x66F5B54A : 0x55C9D0D8);
         p.setStrokeWidth(Math.max(1.5f, H * .01f));
         p.setStrokeCap(Paint.Cap.ROUND);
@@ -592,7 +592,7 @@ public class StandbyFace extends View {
             c.drawCircle(sx, sy, sr, p);
             p.setColor(Ui.BG_STANDBY);
             c.drawCircle(sx + sr * .45f, sy - sr * .3f, sr * .85f, p);
-            // pár hvězd
+            // a few stars
             p.setColor(Ui.FAINT);
             float[][] stars = {{.12f, .14f}, {.22f, .32f}, {.8f, .12f}, {.9f, .36f}, {.68f, .22f}, {.34f, .1f}};
             for (float[] s : stars) c.drawCircle(W * s[0], H * s[1], Math.max(1f, H * .006f), p);
@@ -612,7 +612,7 @@ public class StandbyFace extends View {
         return t;
     }
 
-    // ------------------------------------------------------------------ 5 tečky (LED matice)
+    // ------------------------------------------------------------------ 5 dots (LED matrix)
     private static final String[] FONT = {
             "01110100011001110101110011000101110", // 0
             "00100011000010000100001000010001110", // 1
@@ -658,7 +658,7 @@ public class StandbyFace extends View {
                 col += 2;
             }
         }
-        // sekundy: 60 teček
+        // seconds: 60 dots
         float sw = W * .7f, sStep = sw / 60, sx0 = (W - sw) / 2 + sStep / 2, sy = y0 + 7 * cell + H * .08f;
         for (int i = 0; i < 60; i++) {
             p.setColor(i < ss ? Ui.TEAL : i == ss ? Ui.INK : 0x14FFFFFF);
@@ -668,7 +668,7 @@ public class StandbyFace extends View {
         alarm(c, W / 2, H * .92f, H * .046f, Paint.Align.CENTER);
     }
 
-    // ------------------------------------------------------------------ 6 očička
+    // ------------------------------------------------------------------ 6 eyes
     private float lookX, lookY, lookTX, lookTY;
     private long nextLook, blinkAt;
 
@@ -676,7 +676,7 @@ public class StandbyFace extends View {
         float W = getWidth(), H = getHeight();
         long ms = SystemClock.uptimeMillis();
         if (ms > nextLook) {
-            // občas se podívá na čas dole, jinak kamkoli
+            // now and then looks at the time below, otherwise anywhere
             if (rnd.nextInt(4) == 0) { lookTX = 0; lookTY = .9f; }
             else { lookTX = rnd.nextFloat() * 2 - 1; lookTY = rnd.nextFloat() * 1.6f - .8f; }
             nextLook = ms + 1500 + rnd.nextInt(3500);
@@ -686,15 +686,15 @@ public class StandbyFace extends View {
         float wide = 0, pupil = 1;
         if (poked) {
             float env = (float) Math.sin(Math.PI * Math.min(1f, pd / 1100f));
-            if (pokeKind == POKE_WAVE) { // těkají sem a tam za pohybem
+            if (pokeKind == POKE_WAVE) { // dart back and forth following movement
                 lookTX = (float) Math.sin(pd / 90.0) * .9f;
                 lookTY = -.2f;
                 wide = .12f * env;
-            } else if (pokeKind == POKE_CLAP) { // lekly se
+            } else if (pokeKind == POKE_CLAP) { // startled
                 wide = .25f * env;
                 pupil = 1 - .45f * env;
                 lookTX = 0; lookTY = 0;
-            } else { // dotek – zamžourají
+            } else { // touch – they squint
                 lookTX = 0; lookTY = .3f;
             }
             nextLook = ms + 1200;
@@ -706,8 +706,8 @@ public class StandbyFace extends View {
         long bd = ms - blinkAt;
         if (bd >= 0 && bd < 220) blink = (float) Math.sin(Math.PI * bd / 220.0);
         int hr = now.get(Calendar.HOUR_OF_DAY);
-        float sleepy = hr >= 22 || hr < 6 ? .42f : 0f; // v noci ospalá víčka
-        if (poked && pokeKind != POKE_TOUCH) sleepy = 0; // probudila se
+        float sleepy = hr >= 22 || hr < 6 ? .42f : 0f; // sleepy eyelids at night
+        if (poked && pokeKind != POKE_TOUCH) sleepy = 0; // woke up
         float lid = Math.max(blink, sleepy);
         if (poked && pokeKind == POKE_TOUCH) lid = Math.max(lid, .5f * (float) Math.sin(Math.PI * Math.min(1f, pd / 1100f)));
 
@@ -748,8 +748,8 @@ public class StandbyFace extends View {
         }
     }
 
-    // ------------------------------------------------------------------ 7 láva
-    private static final float[][] BLOBS = { // fáze, rychlost, poloměr
+    // ------------------------------------------------------------------ 7 lava
+    private static final float[][] BLOBS = { // phase, speed, radius
             {0f, .11f, .55f}, {1.7f, .08f, .45f}, {3.1f, .13f, .38f}, {4.4f, .07f, .6f}, {5.6f, .1f, .34f},
             {2.4f, .09f, .42f}};
     private int[] lavaC() {
@@ -760,7 +760,7 @@ public class StandbyFace extends View {
 
     private void lava(Canvas c, Calendar now) {
         float W = getWidth(), H = getHeight(), t = secs();
-        int shift = now.get(Calendar.HOUR_OF_DAY); // barvy se každou hodinu prohodí
+        int shift = now.get(Calendar.HOUR_OF_DAY); // colours swap every hour
         p.setStyle(Paint.Style.FILL);
         for (int i = 0; i < BLOBS.length; i++) {
             float[] b = BLOBS[i];
@@ -786,16 +786,16 @@ public class StandbyFace extends View {
     // ------------------------------------------------------------------ 8 hladina
     private void water(Canvas c, Calendar now) {
         float W = getWidth(), H = getHeight(), t = secs();
-        float frac = (now.get(Calendar.MINUTE) + now.get(Calendar.SECOND) / 60f) / 60f; // za hodinu se nádoba naplní
+        float frac = (now.get(Calendar.MINUTE) + now.get(Calendar.SECOND) / 60f) / 60f; // the jar fills up over an hour
         float top = H * (.94f - .8f * frac);
         float amp = H * .018f;
-        // zadní vlna
+        // back wave
         wave(top - amp * .6f, amp, .016f / (H / 480f), t * 1.3f + 2f, W, H);
         p.setShader(null);
         p.setStyle(Paint.Style.FILL);
         p.setColor(0xFF173B3A);
         c.drawPath(path, p);
-        // přední vlna
+        // front wave
         wave(top, amp, .012f / (H / 480f), -t * 1.8f, W, H);
         p.setColor(0xFF2A7570);
         c.drawPath(path, p);
@@ -860,7 +860,7 @@ public class StandbyFace extends View {
         }
         p.setColor(Ui.AMBER);
         c.drawCircle(cx, cy, H * .06f, p);
-        // hodinová planeta + minutový měsíc
+        // hour planet + minute moon
         double ah = Math.PI * 2 * hr / 12;
         float hx = cx + (float) Math.sin(ah) * R1, hy = cy - (float) Math.cos(ah) * R1;
         p.setStyle(Paint.Style.STROKE);
@@ -872,7 +872,7 @@ public class StandbyFace extends View {
         double am = Math.PI * 2 * min / 60;
         p.setColor(Ui.INK);
         c.drawCircle(hx + (float) Math.sin(am) * R2, hy - (float) Math.cos(am) * R2, H * .02f, p);
-        // vteřinová kometa s ohonem
+        // second comet with a tail
         for (int i = 14; i >= 0; i--) {
             double as = Math.PI * 2 * (sec - i * .25f) / 60;
             int alpha = (int) (0xFF * (1 - i / 15f) * (i == 0 ? 1 : .5f));
@@ -919,7 +919,7 @@ public class StandbyFace extends View {
             int col = BAU_C[(v + i + hh) % BAU_C.length];
             p.setColor(col);
             c.drawPath(path, p);
-            // číslice: světlá mimo tvar, tmavá uvnitř tvaru
+            // digits: light outside the shape, dark inside it
             p.setTypeface(Ui.medium());
             p.setTextSize(ch * .78f);
             p.setTextAlign(Paint.Align.CENTER);
@@ -941,7 +941,7 @@ public class StandbyFace extends View {
                 c.drawCircle(mx, y + ch * .7f, s / 2, p);
             }
         }
-        // vteřiny jako pruh barevných dílků
+        // seconds as a strip of coloured segments
         int ss = now.get(Calendar.SECOND);
         float bw = total / 60f, by = y + ch + H * .05f;
         for (int i = 0; i < 60; i++) {
@@ -953,7 +953,7 @@ public class StandbyFace extends View {
         alarm(c, W / 2, H * .92f, H * .044f, Paint.Align.CENTER);
     }
 
-    /** Geometrický tvar dlaždice podle číslice (kruh, půlkruh, čtvrtkruh, trojúhelník, kosočtverec…). */
+    /** Geometric tile shape for a digit (circle, half circle, quarter circle, triangle, diamond…). */
     private void shape(int v, int pos, float x, float y, float w, float h) {
         path.reset();
         float m = Math.min(w, h);
@@ -989,7 +989,7 @@ public class StandbyFace extends View {
         }
     }
 
-    // ------------------------------------------------------------------ společné
+    // ------------------------------------------------------------------ shared
     private void fillRect(Canvas c, float l, float t, float r, float b, int color) {
         p.setShader(null);
         p.setStyle(Paint.Style.FILL);
@@ -1004,7 +1004,7 @@ public class StandbyFace extends View {
     // ------------------------------------------------------------------ 11 mondrian
     private void mondrian(Canvas c, Calendar now) {
         float W = getWidth(), H = getHeight(), L = H * .022f, g = L / 2;
-        java.util.Random rr = new java.util.Random(dayHourSeed(now)); // rozvržení se mění každou hodinu
+        java.util.Random rr = new java.util.Random(dayHourSeed(now)); // the layout changes every hour
         float x1 = W * .63f, hTop = H * .2f, hBot = H * .8f;
         float a = x1 * (.25f + .5f * rr.nextFloat());
         float b = x1 * (.35f + .4f * rr.nextFloat());
@@ -1012,15 +1012,15 @@ public class StandbyFace extends View {
         int topBlue = rr.nextInt(2), redCell = rr.nextInt(3), yellowCell = (redCell + 1 + rr.nextInt(2)) % 3;
 
         fillRect(c, 0, 0, W, H, Ui.BG_STANDBY);
-        // horní pás
+        // top band
         fillRect(c, g, g, a - g, hTop - g, topBlue == 0 ? BLUE : Ui.TILE);
         fillRect(c, a + g, g, x1 - g, hTop - g, topBlue == 1 ? BLUE : Ui.TILE);
-        // čas
+        // time
         fillRect(c, g, hTop + g, x1 - g, hBot - g, Ui.TILE);
-        // spodní pás: datum a budík
+        // bottom band: date and alarm
         fillRect(c, g, hBot + g, b - g, H - g, Ui.TILE);
         fillRect(c, b + g, hBot + g, x1 - g, H - g, Ui.TILE);
-        // pravý sloupec
+        // right column
         float[] ys = {0, y1, y2, H};
         float frac = (now.get(Calendar.MINUTE) + now.get(Calendar.SECOND) / 60f) / 60f;
         for (int i = 0; i < 3; i++) {
@@ -1028,7 +1028,7 @@ public class StandbyFace extends View {
             if (i == redCell) fillRect(c, x1 + g, t, W - g, bt, RED);
             else if (i == yellowCell) {
                 fillRect(c, x1 + g, t, W - g, bt, Ui.TILE);
-                fillRect(c, x1 + g, bt - (bt - t) * frac, W - g, bt, YELLOW); // plní se během hodiny
+                fillRect(c, x1 + g, bt - (bt - t) * frac, W - g, bt, YELLOW); // fills up during the hour
             } else fillRect(c, x1 + g, t, W - g, bt, Ui.TILE);
         }
         String tm = time(now);
@@ -1062,7 +1062,7 @@ public class StandbyFace extends View {
         p.setTextSize(size);
         float tw = p.measureText(tm);
         float exL = W / 2 - tw / 2 - H * .05f, exR = W / 2 + tw / 2 + H * .05f, exT = H * .22f, exB = H * .78f;
-        // každou minutu se tvary přeskládají (zároveň ochrana displeje)
+        // every minute the shapes rearrange (also protects the screen)
         java.util.Random rr = new java.util.Random(dayHourSeed(now) * 60L + now.get(Calendar.MINUTE));
         float sw = Math.max(2f, H * .012f);
         int[] MEMPHIS_C = memphisC();
@@ -1071,8 +1071,8 @@ public class StandbyFace extends View {
             float sz = H * (.07f + .07f * rr.nextFloat());
             float x = W * (.04f + .92f * rr.nextFloat()), y = H * (.06f + .88f * rr.nextFloat());
             if (x + sz > exL && x - sz < exR && y + sz > exT && y - sz < exB) continue;
-            if (y < H * .14f && Math.abs(x - W / 2) < W * .25f) continue; // místo pro datum
-            if (y > H * .86f && Math.abs(x - W / 2) < W * .25f) continue; // místo pro budík
+            if (y < H * .14f && Math.abs(x - W / 2) < W * .25f) continue; // room for the date
+            if (y > H * .86f && Math.abs(x - W / 2) < W * .25f) continue; // room for the alarm
             placed++;
             int col = MEMPHIS_C[rr.nextInt(MEMPHIS_C.length)];
             c.save();
@@ -1083,7 +1083,7 @@ public class StandbyFace extends View {
             p.setStrokeCap(Paint.Cap.ROUND);
             p.setStrokeJoin(Paint.Join.ROUND);
             switch (rr.nextInt(8)) {
-                case 0: { // klikyhák
+                case 0: { // squiggle
                     p.setStyle(Paint.Style.STROKE);
                     path.reset();
                     for (int i = 0; i <= 24; i++) {
@@ -1159,17 +1159,17 @@ public class StandbyFace extends View {
         alarm(c, W / 2, H * .92f, H * .042f, Paint.Align.CENTER);
     }
 
-    // ------------------------------------------------------------------ 13 švýcarský
+    // ------------------------------------------------------------------ 13 Swiss
     private void swiss(Canvas c, Calendar now) {
         float W = getWidth(), H = getHeight();
         int hh = now.get(Calendar.HOUR_OF_DAY), mm = now.get(Calendar.MINUTE), ss = now.get(Calendar.SECOND);
         float colX = W * .6f, rightX = W * .95f;
-        // jemná mřížka
+        // fine grid
         p.setShader(null);
         p.setStyle(Paint.Style.FILL);
         p.setColor(0x10FFFFFF);
         for (int i = 1; i < 6; i++) c.drawRect(W * i / 6f, 0, W * i / 6f + 1, H, p);
-        // hodina: obří, vlevo dole
+        // hour: huge, bottom left
         String hs = two(hh);
         p.setTypeface(Ui.medium());
         float hSize = fit(hs, H * 1.05f, colX - W * .07f, Ui.medium(), -0.05f);
@@ -1178,16 +1178,16 @@ public class StandbyFace extends View {
         p.setTextAlign(Paint.Align.LEFT);
         p.setColor(Ui.INK);
         c.drawText(hs, W * .035f, H * .95f, p);
-        // minuty vpravo, červeně
+        // minutes on the right, in red
         String ms = two(mm);
         float mSize = fit(ms, H * .5f, rightX - colX, Ui.medium(), -0.05f);
         p.setTextSize(mSize);
         p.setColor(RED);
         c.drawText(ms, colX - mSize * .03f, H * .95f, p);
         p.setLetterSpacing(0);
-        // vteřiny jako tenká linka pod minutami
+        // seconds as a thin line under the minutes
         fillRect(c, colX, H * .965f, colX + (rightX - colX) * ss / 59f, H * .975f, RED);
-        // texty v pravém sloupci
+        // texts in the right column
         String day = new SimpleDateFormat("EEEE", CS).format(now.getTime()).toLowerCase(CS);
         String date = new SimpleDateFormat("d/M/yyyy", CS).format(now.getTime());
         float tw = rightX - colX;
@@ -1207,7 +1207,7 @@ public class StandbyFace extends View {
     // ------------------------------------------------------------------ 14 pop art
     private void pop(Canvas c, Calendar now) {
         float W = getWidth(), H = getHeight();
-        // rastrové tečky
+        // halftone dots
         float step = H * .045f;
         p.setShader(null);
         p.setStyle(Paint.Style.FILL);
@@ -1220,7 +1220,7 @@ public class StandbyFace extends View {
                 if (rad > .6f) c.drawCircle(x, y, rad, p);
             }
         }
-        // výbuch za časem (každou minutu trochu pootočený)
+        // burst behind the time (rotated a little every minute)
         float cx = W / 2, cy = H * .52f;
         float ro = H * .44f, ri = H * .3f;
         int n = 16;
@@ -1240,7 +1240,7 @@ public class StandbyFace extends View {
         p.setStrokeJoin(Paint.Join.MITER);
         p.setColor(Ui.BG_STANDBY);
         c.drawPath(path, p);
-        // čas: žlutý s tlustým obrysem a stínem
+        // time: yellow with a thick outline and shadow
         String tm = time(now);
         float size = fit(tm, H * .34f, W * .62f, Ui.medium(), 0);
         p.setTypeface(Ui.medium());
@@ -1272,7 +1272,7 @@ public class StandbyFace extends View {
         }
     }
 
-    /** Komiksová bublina se špičkou; x,y = levý horní roh. */
+    /** Comic speech bubble with a tail; x,y = top-left corner. */
     private void bubble(Canvas c, String s, float x, float y, float size, boolean tailUp) {
         p.setTypeface(Ui.medium());
         p.setTextSize(size);
@@ -1306,7 +1306,7 @@ public class StandbyFace extends View {
         float W = getWidth(), H = getHeight();
         p.setShader(null);
         p.setStyle(Paint.Style.FILL);
-        // červený klín vpravo nahoře
+        // red wedge top right
         path.reset();
         path.moveTo(W, 0);
         path.lineTo(W, H * .62f);
@@ -1314,7 +1314,7 @@ public class StandbyFace extends View {
         path.close();
         p.setColor(RED);
         c.drawPath(path, p);
-        // kruh s vteřinovým paprskem
+        // circle with a seconds ray
         float ccx = W * .3f, ccy = H * .46f, cr = H * .36f;
         p.setColor(Ui.TILE);
         c.drawCircle(ccx, ccy, cr, p);
@@ -1325,12 +1325,12 @@ public class StandbyFace extends View {
         p.setStrokeCap(Paint.Cap.BUTT);
         p.setColor(RED);
         c.drawLine(ccx, ccy, ccx + (float) Math.sin(a) * cr, ccy - (float) Math.cos(a) * cr, p);
-        // tenké diagonály
+        // thin diagonals
         p.setStrokeWidth(Math.max(1f, H * .004f));
         p.setColor(Ui.FAINT);
         c.drawLine(W * .05f, H * .95f, W * .7f, H * .02f, p);
         c.drawLine(W * .12f, H * .98f, W * .78f, H * .05f, p);
-        // čas
+        // time
         String tm = time(now);
         float size = fit(tm, H * .4f, W * .62f, Ui.medium(), -0.03f);
         p.setStyle(Paint.Style.FILL);
@@ -1342,7 +1342,7 @@ public class StandbyFace extends View {
         Paint.FontMetrics fm = p.getFontMetrics();
         c.drawText(tm, W * .2f, H * .5f - (fm.ascent + fm.descent) / 2, p);
         p.setLetterSpacing(0);
-        // šikmý pruh s datem
+        // slanted band with the date
         c.save();
         c.rotate(-14f, W / 2, H * .8f);
         fillRect(c, -W * .1f, H * .74f, W * 1.1f, H * .86f, Ui.INK);

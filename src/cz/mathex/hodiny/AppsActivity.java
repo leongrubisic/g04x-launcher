@@ -26,7 +26,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
-/** Seznam všech aplikací. Ťuknutí = spustit, podržení = informace o aplikaci. */
+/** List of all apps. Tap = start, hold = app info. */
 public class AppsActivity extends BaseActivity {
     static final class App {
         String label, pkg, cls;

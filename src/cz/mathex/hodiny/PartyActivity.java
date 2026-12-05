@@ -24,8 +24,8 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * Tajný párty mód (podržení karty s tím, co hraje): žárovka do rytmu / v cyklech / stroboskop
- * a na displeji retro LCD s delfíny, který mění barvu spolu se žárovkou.
+ * Secret party mode (hold the now-playing card): a retro LCD with dolphins that dance to the music.
+ * The colour cycles slowly.
  */
 public class PartyActivity extends Activity {
     private static final int RHYTHM = 0, CYCLE = 1;
@@ -117,7 +117,7 @@ public class PartyActivity extends Activity {
         showControls();
 
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            h.postDelayed(new Runnable() { // ať plocha stihne pustit mikrofon (tlesknutí)
+            h.postDelayed(new Runnable() { // let the home screen release the microphone (claps)
                 public void run() {
                     if (!closed) audio.start();
                 }
@@ -181,7 +181,7 @@ public class PartyActivity extends Activity {
         return Color.HSVToColor(new float[]{hue, 1f, 1f});
     }
 
-    // ------------------------------------------------------------------ smyčka světla a barev
+    // ------------------------------------------------------------------ colour loop
     private long lastLoop;
     private final Runnable loop = new Runnable() {
         public void run() {
@@ -204,7 +204,7 @@ public class PartyActivity extends Activity {
                 } else if (now - lastBright > 140) {
                     lastBright = now;
                 }
-                if (audio.failed || !audio.running) { // bez mikrofonu aspoň pomalé střídání
+                if (audio.failed || !audio.running) { // without a microphone at least a slow colour change
                     hue = (hue + dt * 25) % 360;
                     if (now - lastColor > 1500) {
                         lastColor = now;
@@ -277,6 +277,6 @@ public class PartyActivity extends Activity {
     @Override
     protected void onStop() {
         super.onStop();
-        close(); // odchod jinam (tlačítko Domů, budík…) = konec párty a vrácení světla
+        close(); // leaving (Home button, alarm…) = end of the party
     }
 }

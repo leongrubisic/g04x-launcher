@@ -43,8 +43,8 @@ import java.util.Locale;
 import java.util.Random;
 
 /**
- * Domovská obrazovka (design „Ember“): hodiny, svátek a narozeniny, budík, počasí, přehrávání, dok s ikonami.
- * Po 15 s bez dotyku standby; ve tmě tlumeně červený. Jas ze senzoru světla, mávnutí rukou probudí.
+ * Home screen (the "Ember" design): clock, name day and birthdays, alarm, weather, now playing, dock with icons.
+ * Standby after a while without touch. Brightness from the light sensor, a wave of the hand wakes it.
  */
 public class MainActivity extends Activity {
     private static final Locale CS = Locale.ENGLISH;
@@ -53,12 +53,11 @@ public class MainActivity extends Activity {
     private long standbyIdle() {
         return Prefs.get(this).getInt("standby_idle_sec", 15) * 1000L;
     }
-    private static final String SPOTIFY = "com.spotify.music";
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private final SimpleDateFormat dateFmt = new SimpleDateFormat("EEEE · MMMM d", CS);
 
-    // plocha
+    // home screen
     private TextView clock, date, alarmTime, alarmLeft, wTemp, wDesc, wRange;
     private ImageView wIcon;
     private LinearLayout alarmPill, chips, hours;
@@ -69,12 +68,12 @@ public class MainActivity extends Activity {
     // standby
     private FrameLayout standby;
     private StandbyFace sbFace;
-    private LinearLayout bOff, sbOff;
-    private View musicTile, radioTile; // schovají se, když totéž hraje v kartě přehrávání
-    private String dismissedPkg; // vypnutý přehrávač – neukazovat, dokud znovu nezačne hrát
+    private LinearLayout bOff, sbOff, bSleep, sbSleep;
+    private View musicTile, radioTile; // hidden when the same thing plays in the now-playing card
+    private String dismissedPkg; // player that was switched off – don't show it until it plays again
     private PatternView pattern;
     private int builtGen;
-    private int artColor; // barva z obalu alba (0 = žádná)
+    private int artColor; // colour from the album art (0 = none)
     private FrameLayout quickMenu;
     private boolean longFired;
     private boolean downOnArt;
@@ -90,7 +89,7 @@ public class MainActivity extends Activity {
         }
     };
 
-    /** Tajný párty mód: podržení karty s tím, co hraje. */
+    /** Secret party mode: hold the now-playing card. */
     private void startParty() {
         Sounds.play(this, Sounds.MENU);
         startActivity(new Intent(this, PartyActivity.class));
@@ -100,7 +99,7 @@ public class MainActivity extends Activity {
     private ImageView sbAlarmIcon, sbMediaIcon, sbArtImg, mArtImg;
     private LinearLayout sbControls, sbArtBox;
     private TextView sbSmallClock, sbSmallDate, sbSmallAlarm;
-    // obrázek toho, co hraje (obal alba / logo stanice)
+    // picture of what plays (album art / station logo)
     private String artUri;
     private android.graphics.Bitmap artBitmap;
     private boolean standbyOn;
@@ -116,7 +115,7 @@ public class MainActivity extends Activity {
     private long proxNearAt;
     private float luxBase = -1;
     private long luxDipAt;
-    /** Živé hodnoty senzorů pro nastavení (ladění). */
+    /** Live sensor values for settings (debugging). */
     static volatile String sensorInfo = "sensors: nothing yet";
     private static volatile float lastProx = -1;
     static volatile float luxNow = -1;
@@ -129,7 +128,7 @@ public class MainActivity extends Activity {
     private boolean needMediaPermission;
 
     private VolumeOverlay volume;
-    /** Poslední stisknutá klávesa (pro zjištění kódu tlačítka Mute v nastavení). */
+    /** Last key pressed (to find the Mute button's code in settings). */
     static volatile String lastKey = "–";
     private long lastTouch = System.currentTimeMillis();
     private boolean swallowTouch;
@@ -169,7 +168,7 @@ public class MainActivity extends Activity {
         pager.addView(pages.weatherPage());
         root.addView(pager, new FrameLayout.LayoutParams(-1, -1));
 
-        // --- horní řádek: hodiny vlevo, počasí vpravo
+        // --- top row: clock left, weather right
         LinearLayout topRow = Ui.box(this, false);
         main.addView(topRow, Ui.lp(-1, 0, 1f));
 
@@ -212,7 +211,7 @@ public class MainActivity extends Activity {
         });
         left.addView(alarmPill, Ui.top(this, .025f));
 
-        // karta počasí
+        // weather card
         LinearLayout wCard = Ui.box(this, true);
         wCard.setBackground(Ui.round(Ui.TILE, px(.054f)));
         wCard.setPadding(px(.046f), px(.042f), px(.046f), px(.038f));
@@ -257,7 +256,7 @@ public class MainActivity extends Activity {
         hours = Ui.box(this, false);
         wCard.addView(hours, new LinearLayout.LayoutParams(-1, -2));
 
-        // --- spodní řádek: přehrávání + dok
+        // --- bottom row: now playing + dock
         LinearLayout bottom = Ui.box(this, false);
         LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, px(.183f));
         bl.topMargin = px(.0375f);
@@ -311,11 +310,13 @@ public class MainActivity extends Activity {
         bPrev = Ui.roundButton(this, R.drawable.ic_prev, Ui.SOFT, 0, .092f, .052f);
         bPlay = Ui.roundButton(this, R.drawable.ic_play, Ui.ON_AMBER, Ui.AMBER, .117f, .052f);
         bNext = Ui.roundButton(this, R.drawable.ic_next, Ui.SOFT, 0, .092f, .052f);
+        bSleep = Ui.roundButton(this, R.drawable.w_moon, Ui.DIM, 0, .092f, .046f);
         bOff = Ui.roundButton(this, R.drawable.ic_power, Ui.DIM, 0, .092f, .046f);
-        bPrev.setVisibility(View.GONE); // na ploše místo „předchozí“ vypnutí (předchozí je ve standby)
+        bPrev.setVisibility(View.GONE); // on the home screen "off" instead of "previous" (previous is in standby)
         media.addView(bPrev);
         media.addView(bPlay);
         media.addView(bNext);
+        media.addView(bSleep);
         media.addView(bOff);
 
         dock = Ui.box(this, false);
@@ -329,17 +330,13 @@ public class MainActivity extends Activity {
         });
         android.widget.ImageView musicIcon = dockTile(dock, R.drawable.ic_music, Ui.INK, new Runnable() {
             public void run() {
-                if (SpotifyService.enabled(MainActivity.this) && SpotifyService.available(MainActivity.this)) {
-                    startActivity(new Intent(MainActivity.this, SpotifyActivity.class)); // knihovna přes Connect
-                } else {
-                    Ui.launch(MainActivity.this, SPOTIFY, "Spotify");
-                }
+                Music.open(MainActivity.this);
             }
         });
         musicTile = (View) musicIcon.getParent();
         musicTile.setOnLongClickListener(new View.OnLongClickListener() {
             public boolean onLongClick(View v) {
-                Ui.launch(MainActivity.this, SPOTIFY, "Spotify");
+                startActivity(new Intent(MainActivity.this, SettingsActivity.class).putExtra("section", 2)); // pick the music app
                 return true;
             }
         });
@@ -392,6 +389,16 @@ public class MainActivity extends Activity {
         };
         bOff.setOnClickListener(off);
         sbOff.setOnClickListener(off);
+        View.OnClickListener sleep = new View.OnClickListener() {
+            public void onClick(View v) {
+                SleepTimer.set(MainActivity.this, SleepTimer.nextStep());
+                android.widget.Toast.makeText(MainActivity.this, SleepTimer.active()
+                        ? "Music turns off in " + SleepTimer.minutesLeft() + " min" : "Sleep timer off", android.widget.Toast.LENGTH_SHORT).show();
+                updateMedia();
+            }
+        };
+        bSleep.setOnClickListener(sleep);
+        sbSleep.setOnClickListener(sleep);
         View.OnLongClickListener offLong = new View.OnLongClickListener() {
             public boolean onLongClick(View v) {
                 stopMedia();
@@ -427,7 +434,7 @@ public class MainActivity extends Activity {
     private void buildStandby(FrameLayout root) {
         standby = new FrameLayout(this);
         standby.setBackgroundColor(Ui.BG_STANDBY);
-        standby.setClickable(true); // dotyky ve standby nikdy nepropadnou na plochu pod ním
+        standby.setClickable(true); // touches in standby never fall through to the home screen below
 
         sbCenter = Ui.box(this, true);
         sbCenter.setGravity(Gravity.CENTER);
@@ -450,7 +457,7 @@ public class MainActivity extends Activity {
         sbCenter.addView(sbAlarm, Ui.top(this, .045f));
         FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(-1, -1);
         standby.addView(sbCenter, cp);
-        sbCenter.setVisibility(View.GONE); // nahrazeno vzhledy v StandbyFace (původní = „Klasický“)
+        sbCenter.setVisibility(View.GONE); // replaced by the faces in StandbyFace (the original = "Classic")
         sbFace = new StandbyFace(this);
         sbFace.setStyle(StandbyFace.resolve(this));
         standby.addView(sbFace, new FrameLayout.LayoutParams(-1, -1));
@@ -469,7 +476,16 @@ public class MainActivity extends Activity {
         standby.addView(sbWeather, wl);
         sbWeather.setVisibility(View.GONE);
 
-        // když něco hraje: hlavní prvek je přehrávání (obrázek + název + velká tlačítka), čas a budík malé nahoře
+        // official weather warning under it (DHMZ via MeteoAlarm)
+        sbWarn = Ui.text(this, "", .036f, Ui.AMBER);
+        sbWarn.setTypeface(Ui.medium());
+        FrameLayout.LayoutParams wnl = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
+        wnl.topMargin = px(.135f);
+        wnl.leftMargin = px(.05f);
+        standby.addView(sbWarn, wnl);
+        sbWarn.setVisibility(View.GONE);
+
+        // when something plays: the main element is the player (picture + title + big buttons), time and alarm small at the top
         sbMedia = Ui.box(this, false);
         sbMedia.setGravity(Gravity.CENTER_VERTICAL);
         sbMedia.setPadding(px(.067f), px(.067f), px(.067f), px(.067f));
@@ -536,6 +552,10 @@ public class MainActivity extends Activity {
         ppl.leftMargin = ppl.rightMargin = px(.04f);
         sbControls.addView(sbPlay, ppl);
         sbControls.addView(sbNext);
+        sbSleep = Ui.roundButton(this, R.drawable.w_moon, Ui.DIM, 0, .11f, .055f);
+        LinearLayout.LayoutParams sll = new LinearLayout.LayoutParams(px(.11f), px(.11f));
+        sll.leftMargin = px(.03f);
+        sbControls.addView(sbSleep, sll);
         sbOff = Ui.roundButton(this, R.drawable.ic_power, Ui.DIM, 0, .11f, .055f);
         LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(px(.11f), px(.11f));
         ol.leftMargin = px(.03f);
@@ -552,7 +572,7 @@ public class MainActivity extends Activity {
         root.addView(standby, new FrameLayout.LayoutParams(-1, -1));
     }
 
-    // ================================================================== životní cyklus
+    // ================================================================== lifecycle
     @Override
     protected void onStart() {
         super.onStart();
@@ -560,7 +580,7 @@ public class MainActivity extends Activity {
         try {
             msm.addOnActiveSessionsChangedListener(sessions, listener, h);
         } catch (SecurityException ignored) {
-            // oprávnění zatím není – bindMedia ukáže výzvu
+            // no permission yet – bindMedia shows a prompt
         }
         bindMedia();
         updateAlarm();
@@ -764,6 +784,7 @@ public class MainActivity extends Activity {
     /** After a voice command changed alarms. */
     void voiceRefresh() {
         updateAlarm();
+        updateMedia();
     }
 
     String nextEventText() {
@@ -780,13 +801,13 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         Ui.loadFonts(this);
-        if (builtGen != Ui.paletteGen) { // změnila se paleta → sestavit znovu
+        if (builtGen != Ui.paletteGen) { // the palette changed → build again
             recreate();
             return;
         }
         pattern.setKind(Prefs.get(this).getInt("home_pattern", 0));
         sbFace.setStyle(StandbyFace.resolve(this));
-        lastAmbient = 0; // po návratu ze světla / nastavení načíst barvu hned
+        lastAmbient = 0; // after coming back from settings load the colour at once
         updateAmbient();
         Ui.immersive(this);
         lastTouch = System.currentTimeMillis();
@@ -824,7 +845,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
-        // z vedlejší obrazovky po 30 s nečinnosti rovnou do standby, jinak tlačítko Domů = plocha
+        // from a side screen after a while idle go straight to standby, otherwise the Home button = home screen
         setStandby(i != null && i.getBooleanExtra("standby", false));
     }
 
@@ -842,7 +863,7 @@ public class MainActivity extends Activity {
     private boolean sbWeatherDay = true;
     private LinearLayout sbWeather;
     private ImageView sbWeatherIcon;
-    private TextView sbWeatherTemp;
+    private TextView sbWeatherTemp, sbWarn;
     private String sbWeatherText;
     private TextView remoteMsg;
     private final Runnable hideRemoteMsg = new Runnable() {
@@ -899,6 +920,15 @@ public class MainActivity extends Activity {
     /** Weather corner on standby: hidden while music shows, dimmer in a dark room. */
     private void updateSbWeather() {
         if (sbWeather == null) return;
+        java.util.List<Warnings.Warning> warn = Warnings.active(this);
+        if (warn.isEmpty()) {
+            sbWarn.setVisibility(View.GONE);
+        } else {
+            Warnings.Warning w = warn.get(0);
+            sbWarn.setText("⚠ " + w.text() + (warn.size() > 1 ? "  +" + (warn.size() - 1) : ""));
+            sbWarn.setTextColor(isDark() ? Ui.mix(w.color(), 0xFF000000, .45f) : w.color());
+            sbWarn.setVisibility(View.VISIBLE);
+        }
         boolean show = sbWeatherText != null && mc == null && Prefs.get(this).getBoolean("standby_weather", true);
         sbWeather.setVisibility(show ? View.VISIBLE : View.GONE);
         if (!show) return;
@@ -923,7 +953,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        setStandby(false); // launcher se zpět nezavírá
+        setStandby(false); // the launcher doesn't close on Back
     }
 
     @Override
@@ -935,7 +965,7 @@ public class MainActivity extends Activity {
     }
 
     private static boolean inside(View v, MotionEvent e) {
-        if (!v.isShown()) return false; // i když je skrytý rodič (přehrávač ve standby)
+        if (!v.isShown()) return false; // also when a parent is hidden (player in standby)
         int[] loc = new int[2];
         v.getLocationOnScreen(loc);
         float x = e.getRawX(), y = e.getRawY();
@@ -958,7 +988,7 @@ public class MainActivity extends Activity {
             if (ac == MotionEvent.ACTION_UP || ac == MotionEvent.ACTION_CANCEL) swallowDim = false;
             return true;
         }
-        if (quickMenu != null) { // rychlé menu na standby: dotyky patří jemu
+        if (quickMenu != null) { // quick menu on standby: touches belong to it
             if (swallowTouch) {
                 if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL)
                     swallowTouch = false;
@@ -969,13 +999,13 @@ public class MainActivity extends Activity {
         }
         if (e.getActionMasked() == MotionEvent.ACTION_DOWN && standbyOn) {
             if (!inside(sbControls, e)) {
-                // krátký dotek = probudit, podržení = rychlé menu
+                // short tap = wake, hold = quick menu
                 swallowTouch = true;
                 longFired = false;
                 downOnArt = inside(sbArtBox, e) || inside(sbTitle, e);
                 h.postDelayed(longPress, downOnArt ? 800 : 550);
             }
-            // dotek na ovládání hudby projde a standby zůstane
+            // a touch on the music controls passes through and standby stays
         }
         if (swallowTouch) {
             int a = e.getActionMasked();
@@ -1004,7 +1034,8 @@ public class MainActivity extends Activity {
                 sbDate.setText(d.replace(" · ", " "));
                 sbSmallClock.setText(t);
                 sbSmallDate.setText(d.replace(" · ", " "));
-                updateAlarm(); // odpočet do budíku
+                updateAlarm(); // countdown to the alarm
+                if (mc != null) updateMedia(); // sleep timer minutes
                 if (standbyOn) {
                     styleStandby();
                     shiftStandby();
@@ -1017,6 +1048,7 @@ public class MainActivity extends Activity {
             if (now - Prefs.get(MainActivity.this).getLong("weather_ts", 0) > WEATHER_EVERY) loadWeather();
             if (!standbyOn && hasWindowFocus() && standbyIdle() > 0 && now - lastTouch > standbyIdle()
                         && (pager == null || pager.page() == 0)) setStandby(true); // calendar/weather pages stay until swiped back
+            updateSunrise(now);
             if (standbyOn) {
                 long dimAfter = Prefs.get(MainActivity.this).getInt("night_dim_sec", 30) * 1000L;
                 boolean dark = isDark();
@@ -1027,12 +1059,58 @@ public class MainActivity extends Activity {
                     nightDimmed = false;
                     applyBrightness();
                 }
-                updateAmbient(); // sama se omezí na jednou za 8 s
+                updateAmbient(); // limits itself to once every 8 s
                 if (c.get(Calendar.SECOND) % 3 == 0) checkArt();
             }
             h.postDelayed(this, 1000);
         }
     };
+
+    // ------------------------------------------------------------------ sunrise before an alarm
+    private float sunrise; // 0 = off, up to 1 when the alarm rings
+    private long sunriseCheck, sunriseAlarm;
+
+    /** Standby screen slowly turns warm and bright in the minutes before an alarm. */
+    private void updateSunrise(long now) {
+        int min = Prefs.get(this).getInt("sunrise_min", 15);
+        if (now - sunriseCheck > 30000 || now - sunriseCheck < -120000) { // also after a clock change
+            sunriseCheck = now;
+            sunriseAlarm = min > 0 ? Alarms.nextReal(this) : -1;
+        }
+        float p = 0f;
+        if (min > 0 && sunriseAlarm > 0 && standbyOn) {
+            long start = sunriseAlarm - min * 60000L;
+            if (now >= start) p = Math.min(1f, (now - start) / (float) (min * 60000L));
+        }
+        if (Math.abs(p - sunrise) > 0.004f || (p == 0f) != (sunrise == 0f)) {
+            sunrise = p;
+            standbyBg();
+            applyBrightness();
+        }
+    }
+
+    /** Test from Settings: a short sunrise starting now. */
+    static void testSunrise() {
+        remote(new Remote() {
+            public void run(MainActivity a) {
+                long now = System.currentTimeMillis();
+                a.sunriseCheck = now + 60000; // keep the fake alarm for a minute
+                int min = Math.max(1, Prefs.get(a).getInt("sunrise_min", 15));
+                a.sunriseAlarm = now + min * 60000L / 10; // starts at 90 %
+                a.setStandby(true);
+            }
+        });
+    }
+
+    private void paintSunrise(float p) {
+        int horizon = p < .6f ? Ui.mix(0xFF4A0E04, 0xFFFF7A1F, p / .6f) : Ui.mix(0xFFFF7A1F, 0xFFFFC36B, (p - .6f) / .4f);
+        int sky = Ui.mix(0xFF2A0A12, 0xFFFFA45C, p);
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
+                new int[]{Ui.mix(Ui.BG_STANDBY, horizon, Math.min(1f, p * 1.3f)), Ui.mix(Ui.BG_STANDBY, sky, .55f * p),
+                        Ui.mix(Ui.BG_STANDBY, sky, .2f * p)});
+        standby.setBackground(g);
+    }
 
     private static String two(int n) {
         return n < 10 ? "0" + n : String.valueOf(n);
@@ -1043,7 +1121,7 @@ public class MainActivity extends Activity {
         return hr >= 22 || hr < 7;
     }
 
-    /** Tma: podle senzoru světla (když je), jinak podle hodin 22–7. */
+    /** Dark: from the light sensor (when there is one), otherwise by the clock 22–7. */
     private boolean isDark() {
         return lightSensor != null && lux >= 0 ? darkRoom : isNightHours(Calendar.getInstance());
     }
@@ -1088,7 +1166,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Ochrana displeje: obsah standby se každou minutu posune o pár pixelů. */
+    /** Screen protection: the standby content moves a few pixels every minute. */
     private void shiftStandby() {
         Random r = new Random();
         int max = px(.035f);
@@ -1099,18 +1177,18 @@ public class MainActivity extends Activity {
         sbMedia.setTranslationY(r.nextInt(2 * m + 1) - m);
     }
 
-    /** Standby má vždy stejný vzhled (červený noční režim byl na přání vypnut). */
+    /** Standby always looks the same (the red night mode was switched off on request). */
     private void styleStandby() {
         standbyBg();
         updateSbWeather();
-        sbFace.setStyle(StandbyFace.resolve(this)); // změna v nastavení / střídání
+        sbFace.setStyle(StandbyFace.resolve(this)); // change in settings / rotation
         updateAmbient();
         applyBrightness();
     }
 
     /**
-     * Jas z luxů (logaritmicky), plynule: tma ~12 %, pokoj večer ~45 %, den ~75 %, slunce 100 %.
-     * Standby má stejný jas jako plocha.
+     * Brightness from lux (logarithmic), smooth: dark ~12 %, room in the evening ~45 %, day ~75 %, sun 100 %.
+     * Standby has the same brightness as the home screen.
      */
     private void applyBrightness() {
         WindowManager.LayoutParams lp = getWindow().getAttributes();
@@ -1120,6 +1198,10 @@ public class MainActivity extends Activity {
             lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
         } else {
             lp.screenBrightness = Math.max(0.12f, bright);
+        }
+        if (sunrise > 0f && standbyOn) {
+            float sb = 0.01f + 0.99f * (float) Math.pow(sunrise, 1.6);
+            lp.screenBrightness = Math.max(lp.screenBrightness < 0 ? 0.01f : lp.screenBrightness, sb);
         }
         getWindow().setAttributes(lp);
     }
@@ -1141,7 +1223,7 @@ public class MainActivity extends Activity {
             long now = System.currentTimeMillis();
             if (e.sensor.getType() == Sensor.TYPE_LIGHT) {
                 lux = e.values[0];
-                // mávnutí přes senzor světla: rychlý pokles pod 40 % a návrat do 1,5 s
+                // a wave over the light sensor: a quick drop below 40 % and back within 1.5 s
                 if (luxBase < 0) luxBase = lux;
                 if (luxDipAt == 0 && luxBase > 4 && lux < luxBase * 0.4f) {
                     luxDipAt = now;
@@ -1150,7 +1232,7 @@ public class MainActivity extends Activity {
                         if (now - luxDipAt < 1500) wave();
                         luxDipAt = 0;
                     } else if (now - luxDipAt > 3000) {
-                        luxDipAt = 0; // zhaslo se natrvalo, nebylo to mávnutí
+                        luxDipAt = 0; // the light went off for good, it wasn't a wave
                         luxBase = lux;
                     }
                 }
@@ -1160,7 +1242,7 @@ public class MainActivity extends Activity {
                 boolean wasDark = darkRoom;
                 luxNow = lux;
                 if (lux < 3) darkRoom = true;
-                else if (lux > 8) darkRoom = false; // hystereze, ať to nebliká
+                else if (lux > 8) darkRoom = false; // hysteresis, so it doesn't flicker
                 if (standbyOn && wasDark != darkRoom) styleStandby();
                 else applyBrightness();
             } else if (e.sensor.getType() == Sensor.TYPE_PROXIMITY) {
@@ -1168,7 +1250,7 @@ public class MainActivity extends Activity {
                 boolean near = e.values[0] < e.sensor.getMaximumRange();
                 if (near) {
                     proxNearAt = now;
-                    wave(); // stačí přiblížit ruku
+                    wave(); // bringing a hand close is enough
                 } else {
                     proxNearAt = 0;
                 }
@@ -1189,7 +1271,7 @@ public class MainActivity extends Activity {
         if (standbyOn && quickMenu == null) wakeUp(StandbyFace.POKE_WAVE);
     }
 
-    /** Probudit ze standby; Očička nejdřív zareagují (mávnutí, tlesknutí, dotek). */
+    /** Wake from standby; the Eyes face reacts first (wave, clap, touch). */
     private void wakeUp(int poke) {
         if (sbFace.poke(poke)) {
             h.postDelayed(new Runnable() {
@@ -1202,13 +1284,13 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Živé hodnoty pro nastavení. */
+    /** Live values for settings. */
     static String sensorDebug() {
         return sensorInfo + "\nlast button: " + lastKey + "\nnow: proximity " + lastProx + " · mic peak " + ClapDetector.lastPeak
                 + " / background " + ClapDetector.lastBg;
     }
 
-    // ================================================================== budík
+    // ================================================================== alarm
     private final BroadcastReceiver alarmChanged = new BroadcastReceiver() {
         public void onReceive(Context c, Intent i) {
             updateAlarm();
@@ -1226,7 +1308,7 @@ public class MainActivity extends Activity {
         AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
         AlarmManager.AlarmClockInfo ai = am.getNextAlarmClock();
         if (ai == null && Alarms.expectedNext(this) > 0) {
-            // budík je zapnutý, ale systém ho nemá → hned znovu naplánovat a ukázat varování
+            // the alarm is on but the system doesn't have it → schedule again at once and show a warning
             Alarms.schedule(this);
             alarmTime.setText("⚠ alarm not scheduled – fixing");
             alarmTime.setTextColor(Ui.BAD);
@@ -1254,7 +1336,7 @@ public class MainActivity extends Activity {
         else day = new SimpleDateFormat("d/M", CS).format(a.getTime());
         String time = a.get(Calendar.HOUR_OF_DAY) + ":" + two(a.get(Calendar.MINUTE));
         String left = "· " + countdown(ai.getTriggerTime() - System.currentTimeMillis());
-        // ověření: systém má zvonění opravdu naplánované na čas, který čekáme?
+        // check: does the system really have the ring scheduled for the time we expect?
         long expected = Alarms.expectedNext(this);
         boolean confirmed = expected > 0 && Math.abs(ai.getTriggerTime() - expected) < 60000;
         alarmTime.setText(day + " " + time + (confirmed ? " ✓" : ""));
@@ -1286,7 +1368,7 @@ public class MainActivity extends Activity {
         startActivity(new Intent(this, AlarmsActivity.class));
     }
 
-    // ================================================================== počasí (wttr.in)
+    // ================================================================== weather
     private boolean weatherLoading;
 
     private void loadWeather() {
@@ -1300,6 +1382,7 @@ public class MainActivity extends Activity {
                 } catch (Exception e) {
                     js = null;
                 }
+                Warnings.refresh(MainActivity.this, false); // DHMZ warnings, at most every 30 min
                 final String result = js;
                 runOnUiThread(new Runnable() {
                     public void run() {
@@ -1344,7 +1427,14 @@ public class MainActivity extends Activity {
             sbWeatherDay = day;
             sbWeatherText = deg(m.getDouble("temp"));
             updateSbWeather();
-            wDesc.setText(m.optString("place") + " · " + m.optString("desc"));
+            android.text.SpannableStringBuilder wd = new android.text.SpannableStringBuilder(m.optString("place") + " · " + m.optString("desc"));
+            java.util.List<Warnings.Warning> warn = Warnings.active(this);
+            if (!warn.isEmpty()) {
+                int st = wd.length();
+                wd.append("  ⚠ ").append(warn.get(0).hazard);
+                wd.setSpan(new android.text.style.ForegroundColorSpan(warn.get(0).color()), st, wd.length(), 0);
+            }
+            wDesc.setText(wd);
             String range = m.has("hi") ? "↑ " + deg(m.getDouble("hi")) + "   ↓ " + deg(m.getDouble("lo")) : "";
             String rain = m.optString("rain");
             if (rain.length() > 0) range += (range.length() > 0 ? "   ·   " : "") + rain;
@@ -1371,7 +1461,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Kódy počasí World Weather Online (používá je wttr.in) → ikony. */
+    /** World Weather Online weather codes (used by wttr.in) → icons. */
     static int weatherIcon(int c, boolean day) {
         switch (c) {
             case 113: return day ? R.drawable.w_sun : R.drawable.w_moon;
@@ -1444,8 +1534,8 @@ public class MainActivity extends Activity {
         MediaController best = null;
         for (MediaController m : list) {
             if (m.getPackageName().equals(dismissedPkg)) {
-                if (!isPlaying(m)) continue; // vypnutý a pořád stojí → schovat
-                dismissedPkg = null; // znovu hraje → zase ukazovat
+                if (!isPlaying(m)) continue; // switched off and still stopped → hide
+                dismissedPkg = null; // plays again → show it again
             }
             if (best == null) best = m;
             if (isPlaying(m)) {
@@ -1466,20 +1556,19 @@ public class MainActivity extends Activity {
         updateMedia();
     }
 
-    /** Vypnout přehrávání úplně: zastavit, schovat kartu a (jde-li to) ukončit aplikaci přehrávače. */
+    /** Stop playback completely: stop, hide the card and (if possible) end the player app. */
     private void stopMedia() {
         if (mc == null) return;
         final String pkg = mc.getPackageName();
-        if (SpotifyService.owns(mc)) { // Spotify Connect: jen pauza a schovat (přijímač běží dál)
-            mc.getTransportControls().stop();
-        } else if (getPackageName().equals(pkg)) {
+        SleepTimer.set(this, 0);
+        if (getPackageName().equals(pkg)) {
             RadioService.stop(this);
         } else {
             MediaController.TransportControls tc = mc.getTransportControls();
             tc.pause();
             tc.stop();
             dismissedPkg = pkg;
-            // až přehrávač po zastavení spadne do pozadí, ukončit ho, ať nevisí v paměti
+            // once the player drops to the background after stopping, end it so it doesn't hang around in memory
             h.postDelayed(new Runnable() {
                 public void run() {
                     try {
@@ -1509,15 +1598,16 @@ public class MainActivity extends Activity {
         bPlay.setVisibility(vis);
         bNext.setVisibility(vis);
         bOff.setVisibility(vis);
+        bSleep.setVisibility(vis);
         sbMedia.setVisibility(vis);
-        // plocha: když nic nehraje, karta přehrávání zmizí a dok se roztáhne přes celou šířku (větší ikony)
+        // home screen: when nothing plays, the now-playing card disappears and the dock stretches across the whole width (bigger icons)
         mediaCard.setVisibility(vis);
-        // co hraje → stejné tlačítko v doku je zbytečné (otevře se kartou přehrávání)
-        boolean spotifyPlays = mc != null && (SpotifyService.owns(mc) || SPOTIFY.equals(mc.getPackageName()));
-        boolean radioPlays = mc != null && getPackageName().equals(mc.getPackageName()) && !SpotifyService.owns(mc);
-        musicTile.setVisibility(spotifyPlays ? View.GONE : View.VISIBLE);
+        // what plays → the same dock tile is redundant (it opens from the now-playing card)
+        boolean musicPlays = mc != null && mc.getPackageName().equals(Music.pkg(this));
+        boolean radioPlays = mc != null && getPackageName().equals(mc.getPackageName());
+        musicTile.setVisibility(musicPlays ? View.GONE : View.VISIBLE);
         radioTile.setVisibility(radioPlays ? View.GONE : View.VISIBLE);
-        int hidden = (spotifyPlays ? 1 : 0) + (radioPlays ? 1 : 0);
+        int hidden = (musicPlays ? 1 : 0) + (radioPlays ? 1 : 0);
         LinearLayout.LayoutParams dl = (LinearLayout.LayoutParams) dock.getLayoutParams();
         if (mc != null) {
             dl.width = px(.833f) - hidden * (px(.833f) + px(.017f)) / dock.getChildCount();
@@ -1529,7 +1619,7 @@ public class MainActivity extends Activity {
             dl.leftMargin = 0;
         }
         dock.setLayoutParams(dl);
-        // standby: když něco hraje, je hlavní prvek přehrávání; jinak velký čas uprostřed
+        // standby: when something plays the player is the main element; otherwise a big time in the middle
         sbFace.setVisibility(mc != null ? View.GONE : View.VISIBLE);
         updateSbWeather();
         sbClock.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Ui.base(this) * .58f);
@@ -1545,7 +1635,7 @@ public class MainActivity extends Activity {
             }
             return;
         }
-        boolean radio = getPackageName().equals(mc.getPackageName()) && !SpotifyService.owns(mc);
+        boolean radio = getPackageName().equals(mc.getPackageName());
         int artRes = radio ? R.drawable.ic_radio : R.drawable.ic_music;
         mArtIcon.setImageResource(artRes);
         sbMediaIcon.setImageResource(artRes);
@@ -1555,6 +1645,10 @@ public class MainActivity extends Activity {
         String app = appLabel(mc.getPackageName());
         String t = title != null && title.length() > 0 ? title : app;
         String sub = radio ? "radio · live" : (artist != null && artist.length() > 0 ? artist : app);
+        if (SleepTimer.active()) sub = "☾ " + SleepTimer.minutesLeft() + " min · " + sub;
+        int moon = SleepTimer.active() ? Ui.AMBER : Ui.DIM;
+        Ui.setIcon(bSleep, R.drawable.w_moon, moon);
+        Ui.setIcon(sbSleep, R.drawable.w_moon, moon);
         mTitle.setText(t);
         mSub.setText(sub);
         sbTitle.setText(t);
@@ -1565,7 +1659,7 @@ public class MainActivity extends Activity {
         loadArt(md);
     }
 
-    /** Obrázek z metadat: bitmapa (Spotify posílá obal alba), jinak adresa http(s) stažená na pozadí. */
+    /** Picture from the metadata: a bitmap (most apps send the album art), otherwise an http(s) address loaded in the background. */
     private void loadArt(MediaMetadata md) {
         if (md == null) {
             showArt(null);
@@ -1606,7 +1700,7 @@ public class MainActivity extends Activity {
                 final android.graphics.Bitmap fb = b;
                 runOnUiThread(new Runnable() {
                     public void run() {
-                        if (!u.equals(artUri)) return; // mezitím hraje něco jiného
+                        if (!u.equals(artUri)) return; // something else plays by now
                         artBitmap = fb;
                         showArt(fb);
                     }
@@ -1626,15 +1720,21 @@ public class MainActivity extends Activity {
         standbyBg();
     }
 
-    private int ambientColor; // barva žárovky (0 = nepoužívat / zhasnuto)
-    private int bgShown = 0; // barva, ve které je pozadí právě vykreslené
+    private int ambientColor; // ambient colour (0 = none; it used to follow a smart bulb)
+    private int bgShown = 0; // colour the background is currently drawn in
     private android.animation.ValueAnimator bgAnim;
 
     /**
-     * Pozadí standby: hraje hudba s obalem → jemný přechod v barvě obalu (a play v ní),
-     * jinak v barvě žárovky (když je zapnuté „Barvy podle žárovky“). Změna se plynule prolne.
+     * Standby background: music with album art playing → a soft gradient in the art's colour (and the play button in it),
+     * otherwise plain. Changes fade smoothly.
      */
     private void standbyBg() {
+        if (sunrise > 0f) {
+            if (bgAnim != null) bgAnim.cancel();
+            bgShown = 1; // forces a repaint when the sunrise ends
+            paintSunrise(sunrise);
+            return;
+        }
         boolean art = artColor != 0 && mc != null;
         int target = art ? artColor : ambientColor;
         if (target != bgShown) {
@@ -1663,7 +1763,7 @@ public class MainActivity extends Activity {
         Ui.tint((ImageView) sbPlay.getChildAt(0), playFg);
     }
 
-    /** strength 0..1 = jak moc je barva vidět (pro prolnutí z / do čisté tmy). */
+    /** strength 0..1 = how visible the colour is (for fading from / to pure dark). */
     private void paintBg(int color, float strength) {
         if (color == 0 || strength <= 0) {
             standby.setBackgroundColor(Ui.BG_STANDBY);
@@ -1676,7 +1776,7 @@ public class MainActivity extends Activity {
         standby.setBackground(g);
     }
 
-    /** Pojistka: obal mohl změnit i bez zprávy od přehrávače → občas porovnat s aktuálními metadaty. */
+    /** Safety net: the art may change without a message from the player → compare with the current metadata now and then. */
     private Object lastArtKey;
 
     private void checkArt() {
@@ -1695,7 +1795,7 @@ public class MainActivity extends Activity {
         updateMedia();
     }
 
-    // ================================================================== barvy podle žárovky
+    // ================================================================== ambient colour (smart bulb removed)
     private long lastAmbient;
 
     private void updateAmbient() {
@@ -1707,7 +1807,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ================================================================== rychlé menu (podržení na standby)
+    // ================================================================== quick menu (hold on standby)
     private void showQuickMenu() {
         if (quickMenu != null || !standbyOn) return;
         Sounds.play(this, Sounds.MENU);
@@ -1788,7 +1888,7 @@ public class MainActivity extends Activity {
         row.addView(col, lp);
     }
 
-    /** Další vzhled z oblíbených (nebo ze všech); vypne automatické střídání. */
+    /** Next face from the favourites (or from all); switches automatic rotation off. */
     private void nextFace() {
         int[] pool = StandbyFace.pool(this);
         int cur = sbFace.getStyle(), idx = 0;
@@ -1799,7 +1899,7 @@ public class MainActivity extends Activity {
         android.widget.Toast.makeText(this, StandbyFace.NAMES[next], android.widget.Toast.LENGTH_SHORT).show();
     }
 
-    /** Jednorázový budík za daný počet minut (zaokrouhleno na 5 min). */
+    /** One-time alarm in the given number of minutes (rounded to 5 min). */
     private void quickAlarm(int minutes) {
         Calendar c = Calendar.getInstance();
         c.add(Calendar.MINUTE, minutes);
@@ -1813,7 +1913,6 @@ public class MainActivity extends Activity {
         a.minute = c.get(Calendar.MINUTE);
         a.days = 0;
         a.on = true;
-        a.print = false;
         list.add(a);
         Alarms.save(this, list);
         Alarms.schedule(this);
@@ -1821,7 +1920,7 @@ public class MainActivity extends Activity {
         android.widget.Toast.makeText(this, "Alarm at " + a.timeText(), android.widget.Toast.LENGTH_LONG).show();
     }
 
-    /** Rádio: hraje → vypnout; jinak stanice z nastavení budíku, nebo první oblíbená. */
+    /** Radio: playing → stop; otherwise the station from the alarm settings, or the first favourite. */
     private void quickRadio() {
         if (mc != null) {
             stopMedia();
@@ -1868,11 +1967,7 @@ public class MainActivity extends Activity {
             }
             return;
         }
-        if (mc != null && SpotifyService.owns(mc)) { // Spotify Connect → knihovna v hodinách
-            startActivity(new Intent(this, SpotifyActivity.class));
-            return;
-        }
-        if (mc != null && getPackageName().equals(mc.getPackageName())) { // rádio
+        if (mc != null && getPackageName().equals(mc.getPackageName())) { // radio
             startActivity(new Intent(this, RadioActivity.class));
             return;
         }
@@ -1891,7 +1986,7 @@ public class MainActivity extends Activity {
         startActivity(new Intent(this, RadioActivity.class));
     }
 
-    // ================================================================== svátek a narozeniny
+    // ================================================================== name day and birthdays
 
     /** Croatian public holidays, computed locally (no network). */
     private void loadToday(boolean force) {

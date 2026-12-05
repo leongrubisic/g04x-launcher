@@ -15,8 +15,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * Vlastní ukazatel hlasitosti (design Ember) místo systémového panelu: velký jantarový pruh se stupněm 0–10
- * nahoře na displeji, po 1,5 s zmizí. Hlasitost hudby se mění tlačítky na hodinách bez systémového UI.
+ * Our own volume indicator (Ember design) instead of the system panel: a big amber bar with steps 0–10
+ * at the top of the screen, disappears after 1.5 s. The music volume changes with the clock's buttons without the system UI.
  */
 final class VolumeOverlay {
     private final Activity a;
@@ -42,14 +42,14 @@ final class VolumeOverlay {
         audio = (AudioManager) a.getSystemService(Context.AUDIO_SERVICE);
     }
 
-    /** Vrací true, když klávesu zpracoval (hlasitost nahoru / dolů). */
+    /** Returns true when it handled the key (volume up / down). */
     boolean onKeyDown(int code) {
         if (code != KeyEvent.KEYCODE_VOLUME_UP && code != KeyEvent.KEYCODE_VOLUME_DOWN) return false;
-        // stupnice 0–10 jako v původním softwaru hodin, přepočtená na kroky systému
+        // scale 0–10 like the clock's original software, converted to the system's steps
         int max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
         int level = Math.round(audio.getStreamVolume(AudioManager.STREAM_MUSIC) * 10f / max);
         level = Math.max(0, Math.min(10, level + (code == KeyEvent.KEYCODE_VOLUME_UP ? 1 : -1)));
-        audio.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(level * max / 10f), 0); // 0 = bez systémového panelu
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(level * max / 10f), 0); // 0 = no system panel
         show(level, 10);
         return true;
     }

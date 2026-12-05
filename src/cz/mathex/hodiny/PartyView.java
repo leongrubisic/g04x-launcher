@@ -15,23 +15,23 @@ import java.util.ArrayList;
 import java.util.Random;
 
 /**
- * Retro LCD jako na displeji starého autorádia: delfíni skáčou přes vlny (na údery hudby),
- * dole ekvalizér, nahoře běžící název písničky. Kreslí se do malé bitmapy 200×120 a zvětší se
- * bez vyhlazení, přes to jemná mřížka pixelů. Celá scéna má jednu barvu (odstín hue) – stejnou jako žárovka.
+ * Retro LCD like an old car radio display: dolphins jump over the waves (to the music's beats),
+ * an equaliser at the bottom, the song title scrolling at the top. Drawn into a small 200×120 bitmap and scaled up
+ * without smoothing, with a fine pixel grid over it. The whole scene has one colour (hue).
  */
 final class PartyView extends View {
     private static final int LW = 200, LH = 120, SEA = 84;
 
     private final Bitmap lcd = Bitmap.createBitmap(LW, LH, Bitmap.Config.ARGB_8888);
     private final Canvas lc = new Canvas(lcd);
-    private final Paint p = new Paint(); // bez vyhlazení = ostré pixely
+    private final Paint p = new Paint(); // no anti-aliasing = sharp pixels
     private final Paint blit = new Paint();
     private final Paint grid = new Paint();
     private final Path path = new Path();
     private final Rect src = new Rect(0, 0, LW, LH), dst = new Rect();
     private final Random rnd = new Random();
 
-    float hue = 200;              // odstín scény
+    float hue = 200;              // hue of the scene
     boolean strobe, strobeOn;     // stroboskop
     PartyAudio audio;
     String title = "";
@@ -63,7 +63,7 @@ final class PartyView extends View {
         }
     }
 
-    /** Barva LCD v jasu 0..1 (0 = „zhasnutý“ segment, pořád trochu vidět). */
+    /** LCD colour at brightness 0..1 (0 = an "off" segment, still slightly visible). */
     private int lit(float k) {
         float v = .07f + .93f * Math.max(0, Math.min(1, k));
         return Color.HSVToColor(new float[]{hue, strobe ? 0 : .78f - .35f * Math.max(0, k - .8f) * 2, v});
@@ -81,7 +81,7 @@ final class PartyView extends View {
             beatFlash = now;
             if (dolphins.size() < 3 && now - lastSpawn > 450) spawn(now);
         }
-        if (now - lastSpawn > 3200 && dolphins.isEmpty()) spawn(now); // i v tichu občas skočí
+        if (now - lastSpawn > 3200 && dolphins.isEmpty()) spawn(now); // jumps now and then even in silence
 
         float flash = Math.max(0, 1 - (now - beatFlash) / 220f);
         lc.drawColor(lit(.0f + .06f * flash));
@@ -103,7 +103,7 @@ final class PartyView extends View {
         c.drawColor(0xFF000000);
         dst.set(x0, y0, x0 + w, y0 + h);
         c.drawBitmap(lcd, src, dst, blit);
-        if (scale >= 3 && !strobe) { // mřížka mezi pixely
+        if (scale >= 3 && !strobe) { // grid between pixels
             grid.setColor(0x66000000);
             for (int i = 0; i <= LW; i++) c.drawRect(x0 + i * scale, y0, x0 + i * scale + 1, y0 + h, grid);
             for (int j = 0; j <= LH; j++) c.drawRect(x0, y0 + j * scale, x0 + w, y0 + j * scale + 1, grid);
@@ -124,13 +124,13 @@ final class PartyView extends View {
     }
 
     private void drawSky(long now, float flash) {
-        // hvězdy blikají
+        // stars twinkle
         for (int i = 0; i < stars.length; i++) {
             boolean on = ((now / 400 + i * 7) % 11) != 0;
             p.setColor(lit(on ? .55f + .45f * flash : .15f));
             lc.drawRect(stars[i][0], stars[i][1], stars[i][0] + 1, stars[i][1] + 1, p);
         }
-        // měsíc
+        // moon
         p.setColor(lit(.85f));
         lc.drawCircle(LW - 30, 30, 8, p);
         p.setColor(lit(.06f));
@@ -151,7 +151,7 @@ final class PartyView extends View {
             lc.drawRect(x, (int) y2, x + 1, (int) y2 + 1, p);
             if ((x + (int) (wavePhase * 8)) % 9 == 0) lc.drawRect(x, SEA + 9, x + 1, SEA + 10, p);
         }
-        // kapky ze šplouchnutí
+        // splash drops
         p.setColor(lit(.8f));
         for (int i = drops.size() - 1; i >= 0; i--) {
             float[] d = drops.get(i);
@@ -189,33 +189,33 @@ final class PartyView extends View {
                     drops.add(new float[]{x, SEA, (rnd.nextFloat() - .5f) * 30, -30 - rnd.nextFloat() * 30});
             }
             lc.save();
-            lc.clipRect(0, 0, LW, SEA + 1); // pod hladinou není vidět
+            lc.clipRect(0, 0, LW, SEA + 1); // not visible under the surface
             lc.translate(x, y);
             lc.rotate(ang);
-            if (d.dir < 0) lc.scale(1, -1); // otočený doleva, ale pořád hřbetem nahoru
+            if (d.dir < 0) lc.scale(1, -1); // turned left, but still back up
             dolphin();
             lc.restore();
         }
     }
 
-    /** Vlastní pixelový delfín, zobák doprava (délka ~43 px). */
+    /** Hand-made pixel dolphin, beak to the right (~43 px long). */
     private void dolphin() {
         lc.scale(1.4f, 1.4f);
         path.reset();
-        path.moveTo(15, 1);                  // špička zobáku
+        path.moveTo(15, 1);                  // tip of the beak
         path.lineTo(10, .3f);
-        path.quadTo(8, -4.2f, 3, -4.3f);     // čelo (meloun)
-        path.quadTo(-6, -4.2f, -12, -.8f);   // hřbet k ocasu
-        path.lineTo(-15.5f, -4);             // ocasní ploutev
+        path.quadTo(8, -4.2f, 3, -4.3f);     // forehead (melon)
+        path.quadTo(-6, -4.2f, -12, -.8f);   // back towards the tail
+        path.lineTo(-15.5f, -4);             // tail fin
         path.lineTo(-14.2f, 0);
         path.lineTo(-15.5f, 4);
         path.lineTo(-12, .9f);
-        path.quadTo(-3, 4.2f, 9, 2.3f);      // břicho
+        path.quadTo(-3, 4.2f, 9, 2.3f);      // belly
         path.lineTo(15, 1.8f);
         path.close();
         p.setColor(lit(1f));
         lc.drawPath(path, p);
-        path.reset();                        // hřbetní ploutev zahnutá dozadu
+        path.reset();                        // dorsal fin curved backwards
         path.moveTo(1.5f, -4.2f);
         path.quadTo(-2, -6, -6.5f, -9);
         path.lineTo(-5, -6);

@@ -9,14 +9,14 @@ import java.util.Map;
 /** Turns recognised English text into a clock command. Pure Java (no Android), so it can be tested anywhere. */
 final class VoiceCommands {
     enum Type {
-        TIME, WEATHER, ALARM_SET, ALARM_QUERY, ALARM_CANCEL, TIMER, STOP, PLAY_RADIO, VOLUME, STANDBY,
-        SHOW_CALENDAR, SHOW_WEATHER, SHOW_HOME, CALENDAR_NEXT, THANKS, UNKNOWN
+        TIME, WEATHER, ALARM_SET, ALARM_QUERY, ALARM_CANCEL, TIMER, STOP, PLAY_RADIO, PLAY_MUSIC, PAUSE, NEXT, PREVIOUS,
+        SLEEP_TIMER, VOLUME, STANDBY, SHOW_CALENDAR, SHOW_WEATHER, SHOW_HOME, CALENDAR_NEXT, THANKS, UNKNOWN
     }
 
     static final class Command {
         Type type = Type.UNKNOWN;
         int hour = -1, minute = -1, days;  // ALARM_SET
-        int seconds;                       // TIMER
+        int seconds;                       // TIMER, SLEEP_TIMER (0 = cancel)
         int dayOffset;                     // WEATHER: 0 today, 1 tomorrow
         int volume = -1, volumeStep;       // VOLUME: absolute 0..10, or a step
         String heard = "";
@@ -35,6 +35,7 @@ final class VoiceCommands {
             + "cancel delete remove turn off stop pause play resume radio music volume louder quieter softer down max maximum "
             + "switch go sleep standby good night screen morning evening afternoon tonight am pm o'clock oh "
             + "every day weekdays weekend each show calendar agenda next event events home clock when is my what's whats "
+            + "song songs track skip previous back last later after the "
             + "thank thanks you please and zero one two three four five six seven eight nine ten eleven twelve thirteen "
             + "fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty hundred").split(" ");
 
@@ -173,6 +174,15 @@ final class VoiceCommands {
             c.type = Type.THANKS;
             return c;
         }
+        // sleep timer: "sleep timer thirty minutes", "turn the music off in an hour", "cancel the sleep timer"
+        boolean media = has(t, "music", "radio", "song", "songs");
+        if ((has(t, "sleep") && (has(t, "timer") || duration(t) > 0))
+                || (media && has(t, "off", "stop") && has(t, "in", "after") && duration(t) > 0)) {
+            c.type = Type.SLEEP_TIMER;
+            c.seconds = has(t, "cancel", "delete", "remove") ? 0 : duration(t);
+            if (c.seconds == 0 && !has(t, "cancel", "delete", "remove", "off", "stop")) c.type = Type.UNKNOWN;
+            return c;
+        }
         if (has(t, "timer")) {
             c.seconds = duration(t);
             c.type = c.seconds > 0 ? Type.TIMER : Type.UNKNOWN;
@@ -237,12 +247,28 @@ final class VoiceCommands {
             c.type = Type.STANDBY;
             return c;
         }
-        if (has(t, "stop", "pause")) {
+        if (has(t, "pause")) {
+            c.type = Type.PAUSE;
+            return c;
+        }
+        if (has(t, "stop") || (has(t, "off") && media)) {
             c.type = Type.STOP;
             return c;
         }
-        if (has(t, "play", "resume", "radio", "music")) {
+        if (has(t, "next", "skip")) {
+            c.type = Type.NEXT;
+            return c;
+        }
+        if (has(t, "previous") || (has(t, "back", "last") && media)) {
+            c.type = Type.PREVIOUS;
+            return c;
+        }
+        if (has(t, "radio")) {
             c.type = Type.PLAY_RADIO;
+            return c;
+        }
+        if (has(t, "play", "resume", "music")) {
+            c.type = Type.PLAY_MUSIC;
             return c;
         }
         if (phrase(t, "what time") || t.equals(Arrays.asList("time"))) c.type = Type.TIME;

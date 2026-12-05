@@ -67,6 +67,16 @@
   #toast.show { opacity: 1; transform: translateX(-50%); }
   label.field { display: block; color: var(--dim); font-size: 13px; margin: 10px 2px 6px; }
   label.field:first-of-type { margin-top: 0; }
+  #lock {
+    position: fixed; inset: 0; background: var(--bg); display: none; align-items: center; justify-content: center;
+    flex-direction: column; gap: 14px; padding: 24px; z-index: 10;
+  }
+  #lock.show { display: flex; }
+  #lock input { width: 200px; text-align: center; font-size: 28px; letter-spacing: .3em; flex: none; }
+  #lockErr { color: var(--bad); font-size: 14px; min-height: 20px; }
+  .warn { border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; font-weight: 600; color: #1b1206; }
+  .now { font-size: 15px; margin-bottom: 10px; }
+  .now b { font-weight: 600; }
 </style>
 </head>
 <body>
@@ -74,6 +84,16 @@
   <h1>Hodiny <span>Remote</span></h1>
   <div class="ver" id="ver"></div>
 </header>
+
+<div id="lock">
+  <h1>Hodiny <span>Remote</span></h1>
+  <div class="muted">Enter the PIN shown on the clock: ⚙ Settings → System</div>
+  <input type="password" id="pin" inputmode="numeric" autocomplete="off" maxlength="8">
+  <button class="primary" onclick="unlock()">Unlock</button>
+  <div id="lockErr"></div>
+</div>
+
+<div id="warnings"></div>
 
 <section>
   <h2>Message on screen</h2>
@@ -106,6 +126,26 @@
 </section>
 
 <section>
+  <h2>Music</h2>
+  <div class="now" id="now"></div>
+  <div class="row">
+    <button onclick="post('music/prev')">⏮</button>
+    <button class="primary" onclick="post('music/play')">▶ Play</button>
+    <button onclick="post('music/pause')">⏸</button>
+    <button onclick="post('music/next')">⏭</button>
+    <button onclick="post('music/stop')">⏹</button>
+  </div>
+  <label class="field" for="sleep">Sleep timer (stops radio and music)</label>
+  <div class="row">
+    <select id="sleep" onchange="post('sleep', {min: this.value}).then(r => r && toast(this.value > 0 ? 'Music off in ' + this.value + ' min' : 'Sleep timer off'))">
+      <option value="0">Off</option><option value="15">15 min</option><option value="30">30 min</option>
+      <option value="45">45 min</option><option value="60">1 hour</option><option value="90">1.5 hours</option>
+    </select>
+  </div>
+  <div class="muted" id="sleepLeft" style="margin-top:6px"></div>
+</section>
+
+<section>
   <h2>Volume &amp; screen</h2>
   <div class="row">
     <span>🔈</span><input type="range" id="vol" min="0" max="100" oninput="volChanged()"><span>🔊</span>
@@ -131,8 +171,27 @@
   <label class="field" for="calendar">Calendar iCal links (secret addresses, one per line)</label>
   <div class="row"><textarea id="calendar" rows="3" placeholder="https://calendar.google.com/…/basic.ics"></textarea></div>
   <div class="row"><button onclick="saveSetting('calendar')">Save calendars</button></div>
+  <label class="field" for="region">Warning region (DHMZ / MeteoAlarm)</label>
+  <div class="row"><input type="text" id="region" placeholder="Split"><button onclick="saveSetting('region')">Save</button></div>
+  <label class="field" for="sunrise">Sunrise screen before alarms</label>
+  <div class="row">
+    <select id="sunrise" onchange="post('settings', {sunrise: this.value}).then(r => r && toast('Saved'))">
+      <option value="0">Off</option><option value="10">10 min</option><option value="15">15 min</option>
+      <option value="20">20 min</option><option value="30">30 min</option>
+    </select>
+  </div>
   <label class="field" for="repo">Update source (GitHub owner/repo)</label>
-  <div class="row"><input type="text" id="repo" placeholder="leon/g04x-launcher"><button onclick="saveSetting('repo')">Save</button></div>
+  <div class="row"><input type="text" id="repo" placeholder="leongrubisic/g04x-launcher"><button onclick="saveSetting('repo')">Save</button></div>
+</section>
+
+<section>
+  <h2>Backup</h2>
+  <div class="muted" style="margin-bottom:10px">All settings, alarms, calendars and radio favourites in one file. Keep it before reflashing or reinstalling.</div>
+  <div class="row">
+    <button class="primary" onclick="backup()">⬇ Download backup</button>
+    <button onclick="document.getElementById('restoreFile').click()">⬆ Restore…</button>
+    <input type="file" id="restoreFile" accept=".json,application/json" style="display:none" onchange="restore(this)">
+  </div>
 </section>
 
 <div id="toast"></div>
@@ -147,10 +206,37 @@
     clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 1800);
   }
 
+  let PIN = '';
+  try { PIN = localStorage.getItem('hodiny_pin') || ''; } catch (e) {}
+
+  function api(path, opts) {
+    opts = opts || {};
+    opts.headers = Object.assign({ 'X-Pin': PIN }, opts.headers || {});
+    return fetch('/api/' + path, opts);
+  }
+
+  function locked(j, r) {
+    if (r.status !== 401) return false;
+    document.getElementById('lock').classList.add('show');
+    document.getElementById('lockErr').textContent = PIN ? (j && j.error) || 'Wrong PIN' : '';
+    return true;
+  }
+
+  async function unlock() {
+    PIN = document.getElementById('pin').value.trim();
+    try { localStorage.setItem('hodiny_pin', PIN); } catch (e) {}
+    const r = await api('status');
+    const j = await r.json().catch(() => null);
+    if (locked(j, r)) return;
+    document.getElementById('lock').classList.remove('show');
+    load();
+  }
+
   async function post(cmd, data) {
     try {
-      const r = await fetch('/api/' + cmd, { method: 'POST', body: new URLSearchParams(data || {}) });
+      const r = await api(cmd, { method: 'POST', body: new URLSearchParams(data || {}) });
       const j = await r.json();
+      if (locked(j, r)) return null;
       if (!j.ok) { toast(j.error || 'Failed'); return null; }
       setTimeout(load, 300);
       return j;
@@ -207,10 +293,50 @@
     return ' · in ' + Math.round(m / 1440) + ' days';
   }
 
+  async function backup() {
+    const r = await api('backup');
+    if (r.status === 401) { locked(await r.json(), r); return; }
+    const blob = await r.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'hodiny-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    toast('Backup downloaded');
+  }
+
+  async function restore(input) {
+    const f = input.files[0];
+    input.value = '';
+    if (!f || !confirm('Replace the clock\'s settings, alarms and favourites with ' + f.name + '?')) return;
+    try {
+      const r = await api('restore', { method: 'POST', body: await f.text(), headers: { 'Content-Type': 'text/plain' } });
+      const j = await r.json();
+      if (locked(j, r)) return;
+      toast(j.ok ? 'Restored ' + j.restored + ' settings' : (j.error || 'Restore failed'));
+      setTimeout(load, 500);
+    } catch (e) { toast('Restore failed'); }
+  }
+
   async function load() {
-    let s;
-    try { s = await (await fetch('/api/status')).json(); } catch (e) { return; }
+    let s, r;
+    try { r = await api('status'); s = await r.json(); } catch (e) { return; }
+    if (locked(s, r)) return;
+    document.getElementById('lock').classList.remove('show');
     document.getElementById('ver').textContent = 'v' + s.version;
+
+    const lvl = { 2: '#e8c531', 3: '#f08a24', 4: '#e0473a' };
+    document.getElementById('warnings').innerHTML = (s.warnings || []).map(w =>
+      `<div class="warn" style="background:${lvl[w.level] || lvl[2]}">⚠ ${esc(w.text)}</div>`).join('');
+
+    const mu = s.music;
+    document.getElementById('now').innerHTML = !mu ? '<span class="muted">No music app – install OpenTune on the clock.</span>'
+      : (mu.title ? `${mu.playing ? '▶' : '⏸'} <b>${esc(mu.title)}</b>${mu.artist ? ' · ' + esc(mu.artist) : ''} <span class="muted">(${esc(mu.app)})</span>`
+                  : `<span class="muted">${esc(mu.app)}${mu.playing ? ' · playing' : ''}</span>`);
+    document.getElementById('sleepLeft').textContent = s.sleep > 0 ? '☾ Music turns off in ' + s.sleep + ' min' : '';
+    if (document.activeElement.id !== 'sleep') {
+      const opts = [0, 15, 30, 45, 60, 90];
+      document.getElementById('sleep').value = s.sleep > 0 ? String(opts.find(o => o >= s.sleep) || 90) : '0';
+    }
 
     const al = document.getElementById('alarms');
     if (!s.alarms.length) al.innerHTML = '<span class="muted">No alarms yet.</span>';
@@ -235,6 +361,8 @@
       if (s.source) document.getElementById('source').value = s.source;
       document.getElementById('calendar').value = s.calendar;
       document.getElementById('repo').value = s.repo;
+      document.getElementById('region').value = s.region || '';
+      if (document.activeElement.id !== 'sunrise') document.getElementById('sunrise').value = String(s.sunrise);
     }
   }
 
@@ -244,9 +372,10 @@
   });
   document.getElementById('msg').addEventListener('keydown', e => { if (e.key === 'Enter') sendMsg(); });
 
+  document.getElementById('pin').addEventListener('keydown', e => { if (e.key === 'Enter') unlock(); });
   drawDays();
   load();
-  setInterval(load, 5000);
+  setInterval(() => { if (!document.getElementById('lock').classList.contains('show')) load(); }, 5000); // no polling while locked (wrong PINs would lock it)
 </script>
 </body>
 </html>

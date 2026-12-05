@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="cz.mathex.hodiny"
-    android:versionCode="56"
-    android:versionName="3.15">
+    android:versionCode="57"
+    android:versionName="4.0">
 
     <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="23" />
     <uses-permission android:name="android.permission.INTERNET" />
@@ -12,11 +12,10 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
-    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
-    <!-- povolit přes `adb shell appops set cz.mathex.hodiny SYSTEM_ALERT_WINDOW allow`,
-         aby budík mohl vyskočit i nad jinou aplikací (např. Spotify) -->
+    <!-- allow with `adb shell appops set cz.mathex.hodiny SYSTEM_ALERT_WINDOW allow`
+         so the alarm can pop up over another app -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-    <!-- aktualizace z GitHub Releases; povolit: `adb shell appops set cz.mathex.hodiny REQUEST_INSTALL_PACKAGES allow` -->
+    <!-- updates from GitHub Releases; allow: `adb shell appops set cz.mathex.hodiny REQUEST_INSTALL_PACKAGES allow` -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
@@ -44,12 +43,6 @@
 
         <activity
             android:name=".AppsActivity"
-            android:excludeFromRecents="true"
-            android:screenOrientation="sensorLandscape"
-            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize" />
-
-        <activity
-            android:name=".PrinterActivity"
             android:excludeFromRecents="true"
             android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize" />
@@ -94,13 +87,6 @@
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize" />
 
         <service android:name=".RingService" android:exported="false" />
-        <service android:name=".SpotifyService" android:exported="false" />
-
-        <activity
-            android:name=".SpotifyActivity"
-            android:excludeFromRecents="true"
-            android:screenOrientation="sensorLandscape"
-            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize" />
 
         <activity
             android:name=".PartyActivity"

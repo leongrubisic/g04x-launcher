@@ -633,7 +633,7 @@ final class HomePages {
         wNowDesc.setEllipsize(TextUtils.TruncateAt.END);
         txt.addView(wNowDesc);
         wNowDetails = Ui.text(a, "", .033f, Ui.SOFT);
-        wNowDetails.setMaxLines(2);
+        wNowDetails.setMaxLines(4);
         wNowDetails.setEllipsize(TextUtils.TruncateAt.END);
         txt.addView(wNowDetails, Ui.top(a, .006f));
         LinearLayout.LayoutParams xl = Ui.lp(0, -2, 1f);
@@ -679,7 +679,14 @@ final class HomePages {
             if (m.has("uv")) det.add("UV " + m.getLong("uv"));
             if (m.optString("rain").length() > 0) det.add(m.getString("rain"));
             det.add("sunrise " + m.optString("sunrise") + " · sunset " + m.optString("sunset"));
-            wNowDetails.setText(TextUtils.join("  ·  ", det));
+            android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(TextUtils.join("  ·  ", det));
+            for (Warnings.Warning w : Warnings.active(a)) {
+                sb.append("\n");
+                int st = sb.length();
+                sb.append("⚠ ").append(w.text());
+                sb.setSpan(new android.text.style.ForegroundColorSpan(w.color()), st, sb.length(), 0);
+            }
+            wNowDetails.setText(sb);
         } catch (Exception ignored) {
         }
         if (wOpenDay != null && (m.optJSONObject("byDay") == null || !m.optJSONObject("byDay").has(wOpenDay))) wOpenDay = null;

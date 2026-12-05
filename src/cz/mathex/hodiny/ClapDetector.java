@@ -7,8 +7,8 @@ import android.os.Handler;
 import android.os.Looper;
 
 /**
- * Detekce série tlesknutí (2× / 3×) z mikrofonu. Zvuk se nikam neukládá ani neposílá – počítá se jen hlasitost
- * po 32ms blocích: tlesknutí = krátká ostrá špička nad hlukem pozadí, dvojí = dvě špičky 0,2–0,8 s po sobě.
+ * Detects a series of claps (2× / 3×) from the microphone. Audio is never stored or sent – only loudness is computed
+ * per 32 ms block: a clap = a short sharp peak above the background noise, a double = two peaks 0.2–0.8 s apart.
  */
 final class ClapDetector {
     interface Listener {
@@ -24,7 +24,7 @@ final class ClapDetector {
     private volatile boolean running;
     private Thread thread;
 
-    /** Poslední hladina pozadí a špička (pro ladění v nastavení). */
+    /** Last background level and peak (for tuning in settings). */
     static volatile int lastBg, lastPeak;
 
     /** Strict mode (while an alarm rings): louder, sharper claps needed, so the alarm sound itself doesn't count. */

@@ -107,11 +107,30 @@ final class Voice {
                     return say("Timer set for " + duration(c.seconds) + ".");
                 }
                 case STOP:
-                    RadioService.stop(a);
+                    Music.stopAll(a);
                     a.voiceUi(c.type);
                     return show("Stopped");
+                case PAUSE:
+                    if (RadioService.nowName != null) RadioService.stop(a);
+                    else Music.pause(a);
+                    return show("⏸ Paused");
+                case NEXT:
+                    Music.next(a);
+                    return show("⏭ Next");
+                case PREVIOUS:
+                    Music.previous(a);
+                    return show("⏮ Previous");
                 case PLAY_RADIO:
                     return radio(a);
+                case PLAY_MUSIC:
+                    return show(Music.play(a));
+                case SLEEP_TIMER: {
+                    int min = (c.seconds + 59) / 60;
+                    SleepTimer.set(a, min);
+                    a.voiceRefresh();
+                    if (min == 0) return say("Sleep timer off.");
+                    return say("Music turns off in " + duration(min * 60) + ".");
+                }
                 case VOLUME: {
                     AudioManager am = (AudioManager) a.getSystemService(Context.AUDIO_SERVICE);
                     int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);

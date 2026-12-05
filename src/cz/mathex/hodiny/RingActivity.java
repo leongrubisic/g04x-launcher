@@ -12,8 +12,8 @@ import android.widget.TextView;
 import java.util.Calendar;
 
 /**
- * Obrazovka zvonícího budíku – jen ovládání. Zvuk hraje RingService (i kdyby se tahle obrazovka
- * neotevřela). Libovolné tlačítko na hodinách = odložit.
+ * Screen of a ringing alarm – controls only. The sound is played by RingService (even if this screen
+ * didn't open). Any button on the clock = snooze.
  */
 public class RingActivity extends Activity {
     private int alarmId;
@@ -48,7 +48,7 @@ public class RingActivity extends Activity {
         chip.setPadding(Ui.px(this, .033f), Ui.px(this, .015f), Ui.px(this, .033f), Ui.px(this, .015f));
         android.widget.ImageView bell = Ui.icon(this, R.drawable.ic_alarm, Ui.AMBER, .042f);
         chip.addView(bell);
-        // zvoneček se třese
+        // the bell shakes
         android.animation.ObjectAnimator wob = android.animation.ObjectAnimator.ofFloat(bell, "rotation",
                 0, -18, 16, -12, 8, 0, 0, 0);
         wob.setDuration(1100);
@@ -64,7 +64,7 @@ public class RingActivity extends Activity {
                 + (c.get(Calendar.MINUTE) < 10 ? "0" : "") + c.get(Calendar.MINUTE), .41f, Ui.INK);
         time.setTypeface(Ui.display());
         time.setLetterSpacing(-0.04f);
-        // za časem pulzují kruhy
+        // circles pulse behind the time
         android.widget.FrameLayout tf = new android.widget.FrameLayout(this);
         tf.addView(new Pulse(this), new android.widget.FrameLayout.LayoutParams(-1, -1));
         time.setGravity(Gravity.CENTER);
@@ -76,15 +76,6 @@ public class RingActivity extends Activity {
             o.setDuration(1100);
             o.setRepeatCount(android.animation.ValueAnimator.INFINITE);
             o.start();
-        }
-
-        Alarms.Alarm me = Alarms.find(Alarms.load(this), alarmId);
-        if (me != null && me.print) {
-            LinearLayout pr = Ui.box(this, false);
-            pr.setGravity(Gravity.CENTER_VERTICAL);
-            pr.addView(Ui.icon(this, R.drawable.ic_printer, Ui.DIM, .0375f));
-            pr.addView(Ui.text(this, "the morning report prints when you stop", .037f, Ui.DIM), Ui.left(this, .017f));
-            center.addView(pr, Ui.top(this, .025f));
         }
 
         LinearLayout buttons = Ui.box(this, false);
@@ -142,7 +133,7 @@ public class RingActivity extends Activity {
             }, true);
             clap.start();
         }
-        // služba se spouští asynchronně → chvíli počkat, než ověříme, že budík pořád zvoní
+        // the service starts asynchronously → wait a moment before checking that the alarm still rings
         h.postDelayed(new Runnable() {
             public void run() {
                 if (!RingService.ringing && !isFinishing()) finish();
@@ -174,7 +165,7 @@ public class RingActivity extends Activity {
 
     @Override
     public boolean onKeyDown(int code, KeyEvent e) {
-        snooze(); // hlasitost / mute na hodinách = odložit
+        snooze(); // volume / mute on the clock = snooze
         return true;
     }
 
@@ -183,7 +174,7 @@ public class RingActivity extends Activity {
         snooze();
     }
 
-    /** Kruhy, které se rozbíhají od středu v rytmu zvonění. */
+    /** Circles that spread from the centre in the rhythm of the ringing. */
     static final class Pulse extends View {
         private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         private final long start = android.os.SystemClock.uptimeMillis();
