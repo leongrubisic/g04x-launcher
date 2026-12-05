@@ -159,6 +159,7 @@ public class MainActivity extends Activity {
         pager.setListener(new HomePager.Listener() {
             public void onPage(int page) {
                 lastTouch = System.currentTimeMillis();
+                if (page != 2) pages.closeWeatherDay();
                 Sounds.play(MainActivity.this, Sounds.TAP);
             }
         });
@@ -904,7 +905,8 @@ public class MainActivity extends Activity {
                 if (c.get(Calendar.MINUTE) % 5 == 0) loadToday(true); // next calendar event chip
             }
             if (now - Prefs.get(MainActivity.this).getLong("weather_ts", 0) > WEATHER_EVERY) loadWeather();
-            if (!standbyOn && hasWindowFocus() && standbyIdle() > 0 && now - lastTouch > standbyIdle()) setStandby(true);
+            if (!standbyOn && hasWindowFocus() && standbyIdle() > 0 && now - lastTouch > standbyIdle()
+                        && (pager == null || pager.page() == 0)) setStandby(true); // calendar/weather pages stay until swiped back
             if (standbyOn) {
                 long dimAfter = Prefs.get(MainActivity.this).getInt("night_dim_sec", 30) * 1000L;
                 boolean dark = isDark();

@@ -267,70 +267,202 @@ final class HomePages {
     }
 
     // ================================================================== weather page (from the shared weather model)
+    private ImageView wNowIcon;
+    private TextView wNowTemp, wNowDesc, wNowDetails;
+    private JSONObject wModel;
+    private String wOpenDay; // date shown hour by hour, or null for the week
+
     View weatherPage() {
         TextView[] sub = new TextView[1];
         LinearLayout p = page("Weather", sub);
         wTitle = sub[0];
+
+        // now: icon, temperature, description and details
+        LinearLayout now = Ui.box(a, false);
+        now.setGravity(Gravity.CENTER_VERTICAL);
+        wNowIcon = Ui.icon(a, R.drawable.w_partly, Ui.SOFT, .11f);
+        now.addView(wNowIcon);
+        wNowTemp = Ui.text(a, "–°", .12f, Ui.INK);
+        wNowTemp.setTypeface(Ui.display());
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-2, -2);
+        tl.leftMargin = px(.025f);
+        now.addView(wNowTemp, tl);
+        LinearLayout txt = Ui.box(a, true);
+        wNowDesc = Ui.text(a, "loading weather…", .046f, Ui.INK);
+        wNowDesc.setTypeface(Ui.medium());
+        wNowDesc.setSingleLine(true);
+        wNowDesc.setEllipsize(TextUtils.TruncateAt.END);
+        txt.addView(wNowDesc);
+        wNowDetails = Ui.text(a, "", .033f, Ui.SOFT);
+        wNowDetails.setMaxLines(2);
+        wNowDetails.setEllipsize(TextUtils.TruncateAt.END);
+        txt.addView(wNowDetails, Ui.top(a, .006f));
+        LinearLayout.LayoutParams xl = Ui.lp(0, -2, 1f);
+        xl.leftMargin = px(.035f);
+        now.addView(txt, xl);
+        LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(-1, -2);
+        nl.topMargin = px(.02f);
+        p.addView(now, nl);
+
         wDays = Ui.box(a, false);
         LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(-1, 0, 1f);
-        dl.topMargin = px(.035f);
+        dl.topMargin = px(.025f);
         p.addView(wDays, dl);
-        wSun = Ui.text(a, "", .034f, Ui.DIM);
+        wSun = Ui.text(a, "", .031f, Ui.DIM);
         wSun.setGravity(Gravity.CENTER_HORIZONTAL);
         wSun.setSingleLine(true);
         wSun.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, -2);
-        sl.topMargin = px(.025f);
+        sl.topMargin = px(.018f);
         p.addView(wSun, sl);
-        wDays.addView(Ui.text(a, "loading weather…", .042f, Ui.DIM));
         return p;
     }
 
     void showWeather(JSONObject m) {
         if (wDays == null) return;
+        wModel = m;
         try {
             String station = m.optString("station", "");
             wTitle.setText(m.optString("place") + (station.length() > 0 && !Weather.norm(station).equals(Weather.norm(m.optString("place")))
                     ? "  ·  station " + station : ""));
-            JSONArray days = m.getJSONArray("days");
+            wNowIcon.setImageResource(Weather.icon(m.getInt("cat"), m.optBoolean("day", true)));
+            Ui.tint(wNowIcon, Ui.SOFT);
+            wNowTemp.setText(Math.round(m.getDouble("temp")) + "°");
+            String desc = m.optString("desc");
+            if (desc.length() > 0) desc = Character.toUpperCase(desc.charAt(0)) + desc.substring(1);
+            if (m.has("hi")) desc += "   ↑ " + Math.round(m.getDouble("hi")) + "°  ↓ " + Math.round(m.getDouble("lo")) + "°";
+            wNowDesc.setText(desc);
+            List<String> det = new ArrayList<>();
+            if (m.has("feels")) det.add("feels like " + Math.round(m.getDouble("feels")) + "°");
+            if (m.has("humidity")) det.add("humidity " + m.getLong("humidity") + " %");
+            if (m.optString("wind").length() > 0) det.add("wind " + m.getString("wind"));
+            if (m.has("pressure")) det.add(m.getLong("pressure") + " hPa");
+            if (m.has("uv")) det.add("UV " + m.getLong("uv"));
+            if (m.optString("rain").length() > 0) det.add(m.getString("rain"));
+            det.add("sunrise " + m.optString("sunrise") + " · sunset " + m.optString("sunset"));
+            wNowDetails.setText(TextUtils.join("  ·  ", det));
+        } catch (Exception ignored) {
+        }
+        if (wOpenDay != null && (m.optJSONObject("byDay") == null || !m.optJSONObject("byDay").has(wOpenDay))) wOpenDay = null;
+        renderDays();
+    }
+
+    private void renderDays() {
+        JSONObject m = wModel;
+        if (m == null) return;
+        try {
             wDays.removeAllViews();
+            String foot = "source: " + m.optString("srcLabel") + "  ·  " + (wOpenDay == null ? "tap a day for hour by hour" : "tap to go back to the week");
+            if (m.has("note")) foot = m.getString("note") + "  ·  " + foot;
+            wSun.setText(foot);
+            if (wOpenDay != null) {
+                renderDayHours(m, wOpenDay);
+                return;
+            }
+            JSONArray days = m.getJSONArray("days");
             SimpleDateFormat in = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
             SimpleDateFormat dn = new SimpleDateFormat("EEE", Locale.ENGLISH);
             String today = in.format(new Date());
+            JSONObject per = m.optJSONObject("byDay");
             int n = Math.min(7, days.length());
             for (int i = 0; i < n; i++) {
                 JSONObject d = days.getJSONObject(i);
-                String date = d.getString("date");
+                final String date = d.getString("date");
                 boolean isToday = date.equals(today);
                 LinearLayout col = Ui.box(a, true);
                 col.setGravity(Gravity.CENTER_HORIZONTAL);
                 col.setBackground(Ui.round(isToday ? Ui.TILE_PRESSED : Ui.TILE, px(.04f)));
-                col.setPadding(px(.008f), px(.03f), px(.008f), px(.025f));
-                TextView nm = Ui.text(a, isToday ? "Today" : dn.format(in.parse(date)), .036f, isToday ? Ui.AMBER : Ui.SOFT);
+                col.setPadding(px(.006f), px(.022f), px(.006f), px(.018f));
+                TextView nm = Ui.text(a, isToday ? "Today" : dn.format(in.parse(date)), .034f, isToday ? Ui.AMBER : Ui.SOFT);
                 nm.setTypeface(Ui.medium());
                 nm.setSingleLine(true);
                 col.addView(nm);
-                col.addView(Ui.icon(a, Weather.icon(d.getInt("cat"), true), Ui.SOFT, n > 4 ? .095f : .12f), Ui.top(a, .025f));
-                TextView hi = Ui.text(a, Math.round(d.getDouble("max")) + "°", n > 4 ? .062f : .08f, Ui.INK);
+                col.addView(Ui.icon(a, Weather.icon(d.getInt("cat"), true), Ui.SOFT, n > 4 ? .075f : .1f), Ui.top(a, .015f));
+                TextView hi = Ui.text(a, Math.round(d.getDouble("max")) + "°", n > 4 ? .05f : .065f, Ui.INK);
                 hi.setTypeface(Ui.display());
-                col.addView(hi, Ui.top(a, .02f));
-                col.addView(Ui.text(a, Math.round(d.getDouble("min")) + "°", .04f, Ui.DIM), Ui.top(a, .004f));
+                col.addView(hi, Ui.top(a, .012f));
+                col.addView(Ui.text(a, Math.round(d.getDouble("min")) + "°", .036f, Ui.DIM));
                 View gap = new View(a);
                 col.addView(gap, Ui.lp(-1, 0, 1f));
-                String r = d.optString("rain");
-                TextView rt = Ui.text(a, r.length() > 0 ? r : " ", .03f, Ui.TEAL);
-                rt.setSingleLine(true);
-                col.addView(rt);
+                col.addView(small(d.optString("rain"), Ui.TEAL));
+                col.addView(small(shortWind(d.optString("wind")), Ui.DIM));
+                if (d.has("uv") && d.getLong("uv") >= 3) col.addView(small("UV " + d.getLong("uv"), Ui.AMBER));
+                if (per != null && per.has(date)) {
+                    col.setOnClickListener(new View.OnClickListener() {
+                        public void onClick(View v) {
+                            wOpenDay = date;
+                            renderDays();
+                        }
+                    });
+                }
                 LinearLayout.LayoutParams cl = Ui.lp(0, -1, 1f);
-                if (i > 0) cl.leftMargin = px(.012f);
+                if (i > 0) cl.leftMargin = px(.01f);
                 wDays.addView(col, cl);
             }
-            String foot = "sunrise " + m.optString("sunrise") + "  ·  sunset " + m.optString("sunset")
-                    + "  ·  source: " + m.optString("srcLabel");
-            if (m.has("note")) foot = m.getString("note") + "  ·  " + foot;
-            wSun.setText(foot);
         } catch (Exception ignored) {
         }
+    }
+
+    /** One day, every 3 hours (DHMZ: as forecast). */
+    private void renderDayHours(JSONObject m, String date) throws Exception {
+        JSONArray hs = m.getJSONObject("byDay").getJSONArray(date);
+        SimpleDateFormat in = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        LinearLayout box = Ui.box(a, true);
+        box.setBackground(Ui.round(Ui.TILE, px(.04f)));
+        box.setPadding(px(.025f), px(.018f), px(.025f), px(.018f));
+        TextView head = Ui.text(a, "‹  " + new SimpleDateFormat("EEEE, MMMM d", Locale.ENGLISH).format(in.parse(date)), .04f, Ui.AMBER);
+        head.setTypeface(Ui.medium());
+        box.addView(head);
+        LinearLayout row = Ui.box(a, false);
+        int n = Math.min(8, hs.length());
+        int start = Math.max(0, hs.length() - 8); // a full day has 8 three-hour steps; keep the latest 8
+        for (int i = start; i < start + n; i++) {
+            JSONObject h = hs.getJSONObject(i);
+            LinearLayout col = Ui.box(a, true);
+            col.setGravity(Gravity.CENTER_HORIZONTAL);
+            col.addView(Ui.text(a, h.getInt("h") + ":00", .032f, Ui.DIM));
+            col.addView(Ui.icon(a, Weather.icon(h.getInt("cat"), h.optBoolean("day", true)), Ui.SOFT, .07f), Ui.top(a, .012f));
+            TextView t = Ui.text(a, Math.round(h.getDouble("t")) + "°", .05f, Ui.INK);
+            t.setTypeface(Ui.display());
+            col.addView(t, Ui.top(a, .01f));
+            View gap = new View(a);
+            col.addView(gap, Ui.lp(-1, 0, 1f));
+            col.addView(small(h.optString("rain"), Ui.TEAL));
+            col.addView(small(shortWind(h.optString("wind")), Ui.DIM));
+            row.addView(col, Ui.lp(0, -1, 1f));
+        }
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, 0, 1f);
+        rl.topMargin = px(.015f);
+        box.addView(row, rl);
+        box.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                wOpenDay = null;
+                renderDays();
+            }
+        });
+        wDays.addView(box, new LinearLayout.LayoutParams(-1, -1));
+    }
+
+    /** Back to the week view (called when the page is left). */
+    void closeWeatherDay() {
+        if (wOpenDay != null) {
+            wOpenDay = null;
+            renderDays();
+        }
+    }
+
+    private TextView small(String s, int color) {
+        TextView t = Ui.text(a, s.length() > 0 ? s : " ", .028f, color);
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        t.setGravity(Gravity.CENTER_HORIZONTAL);
+        return t;
+    }
+
+    /** "NE 25 km/h" → "NE 25", "moderate wind" → "moderate". */
+    private static String shortWind(String w) {
+        if (w == null) return "";
+        return w.replace(" km/h", "").replace(" wind", "");
     }
 
     /** "06:58 AM" → "6:58". */

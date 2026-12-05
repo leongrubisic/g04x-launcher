@@ -139,6 +139,54 @@ final class Weather {
         return s != null && s.trim().endsWith("n");
     }
 
+    static final String[] COMPASS = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+
+    static String compass(double deg) {
+        if (Double.isNaN(deg)) return "";
+        return COMPASS[(int) Math.round(((deg % 360) + 360) % 360 / 45.0) % 8];
+    }
+
+    /** Wind as "NE 15 km/h" (direction may be empty). */
+    static String wind(String dir, double kmh) {
+        if (Double.isNaN(kmh)) return "";
+        long k = Math.round(kmh);
+        if (k < 2) return "calm";
+        return (dir != null && dir.length() > 0 ? dir + " " : "") + k + " km/h";
+    }
+
+    /** DHMZ station wind direction: degrees, or Croatian letters (S=north, J=south, I=east, Z=west). */
+    static String dhmzDir(String v) {
+        if (v == null) return "";
+        v = v.trim().toUpperCase(Locale.ROOT);
+        double d = dbl(v);
+        if (!Double.isNaN(d)) return compass(d);
+        if (v.matches("[SJIZ]{1,3}")) {
+            StringBuilder b = new StringBuilder();
+            for (char ch : v.toCharArray()) b.append(ch == 'S' ? 'N' : ch == 'J' ? 'S' : ch == 'I' ? 'E' : 'W');
+            return b.toString();
+        }
+        return v.matches("[NESW]{1,3}") ? v : "";
+    }
+
+    /** DHMZ forecast wind ("NE2"): the last digit is the strength class 0–3. */
+    static String dhmzWindClass(String v) {
+        if (v == null || v.length() == 0) return "";
+        char c = v.charAt(v.length() - 1);
+        switch (c) {
+            case '0': return "calm";
+            case '1': return "light wind";
+            case '2': return "moderate wind";
+            case '3': return "strong wind";
+            default: return "";
+        }
+    }
+
+    static int dhmzWindLevel(String v) {
+        if (v == null || v.length() == 0) return 0;
+        char c = v.charAt(v.length() - 1);
+        return c >= '0' && c <= '3' ? c - '0' : 0;
+    }
+
     // ================================================================== fetching
     /** Blocking: fetch weather from the chosen source (with fallbacks) and build the model. */
     static JSONObject fetch(Context c) throws Exception {
@@ -241,14 +289,15 @@ final class Weather {
 
     static final class Station {
         String name;
-        double lat, lon, temp = Double.NaN;
-        String symbol;
+        double lat, lon, temp = Double.NaN, humidity = Double.NaN, pressure = Double.NaN, windMs = Double.NaN;
+        String symbol, windDir;
     }
 
     static final class Slot {
         Calendar time;
         String symbol;
         double temp = Double.NaN, rain;
+        String wind;
     }
 
     private static XmlPullParser parser(byte[] xml) throws Exception {
@@ -285,6 +334,10 @@ final class Weather {
                     case "Lon": cur.lon = dbl(t); break;
                     case "Temp": cur.temp = dbl(t); break;
                     case "VrijemeZnak": cur.symbol = t.trim(); break;
+                    case "Vlaga": cur.humidity = dbl(t); break;
+                    case "Tlak": cur.pressure = dbl(t); break;
+                    case "VjetarBrzina": cur.windMs = dbl(t); break;
+                    case "VjetarSmjer": cur.windDir = t.trim(); break;
                 }
             } else if (ev == XmlPullParser.END_TAG) {
                 if ("Grad".equals(p.getName()) && cur != null) {
@@ -372,6 +425,7 @@ final class Weather {
                     case "simbol": slot.symbol = t.trim(); break;
                     case "t_2m": slot.temp = dbl(t); break;
                     case "oborina": slot.rain = Math.max(0, dbl(t)); break;
+                    case "vjetar": slot.wind = t.trim(); break;
                 }
             } else if (ev == XmlPullParser.END_TAG) {
                 if (cur != null && slot != null && p.getDepth() == depth + 1) {
@@ -392,6 +446,9 @@ final class Weather {
         JSONObject m = new JSONObject();
         m.put("src", DHMZ).put("srcLabel", "DHMZ (meteo.hr)").put("place", place).put("station", st.name)
                 .put("lat", ll[0]).put("lon", ll[1]).put("temp", st.temp);
+        if (!Double.isNaN(st.humidity)) m.put("humidity", Math.round(st.humidity));
+        if (!Double.isNaN(st.pressure)) m.put("pressure", Math.round(st.pressure));
+        if (!Double.isNaN(st.windMs)) m.put("wind", wind(dhmzDir(st.windDir), st.windMs * 3.6));
 
         List<Slot> slots = null;
         try {
@@ -413,7 +470,8 @@ final class Weather {
         } else {
             // no DHMZ city forecast for this place: current from DHMZ, forecast from Open-Meteo
             JSONObject om = openMeteo(ll, place);
-            for (String k : new String[]{"hi", "lo", "rain", "hours", "days", "sunrise", "sunset"}) if (om.has(k)) m.put(k, om.get(k));
+            for (String k : new String[]{"hi", "lo", "rain", "hours", "days", "byDay", "sunrise", "sunset", "uv"}) if (om.has(k)) m.put(k, om.get(k));
+            if (!m.has("feels") && om.has("feels")) m.put("feels", om.get("feels"));
             m.put("note", "Forecast: Open-Meteo (no DHMZ city forecast here)");
             if (cat < 0) cat = om.getInt("cat");
         }
@@ -446,21 +504,32 @@ final class Weather {
             }
         }
         JSONArray days = new JSONArray();
+        JSONObject per = new JSONObject();
         for (Map.Entry<String, List<Slot>> e : byDay.entrySet()) {
             if (days.length() >= 7) break;
             double mx = -999, mn = 999, rain = 0;
+            int windLvl = 0;
+            String windTxt = "";
             Slot pick = null;
+            JSONArray dayHours = new JSONArray();
             for (Slot s : e.getValue()) {
                 mx = Math.max(mx, s.temp);
                 mn = Math.min(mn, s.temp);
                 rain += s.rain;
+                if (dhmzWindLevel(s.wind) >= windLvl) {
+                    windLvl = dhmzWindLevel(s.wind);
+                    windTxt = dhmzWindClass(s.wind);
+                }
+                dayHours.put(new JSONObject().put("h", s.time.get(Calendar.HOUR_OF_DAY)).put("cat", Math.max(0, fromDhmz(s.symbol)))
+                        .put("day", !dhmzNight(s.symbol)).put("t", s.temp).put("rain", mm(s.rain)).put("wind", dhmzWindClass(s.wind)));
                 int h = s.time.get(Calendar.HOUR_OF_DAY);
                 if (pick == null || Math.abs(h - 13) < Math.abs(pick.time.get(Calendar.HOUR_OF_DAY) - 13)) pick = s;
             }
             days.put(new JSONObject().put("date", e.getKey()).put("max", mx).put("min", mn)
-                    .put("cat", Math.max(0, fromDhmz(pick.symbol))).put("rain", mm(rain)));
+                    .put("cat", Math.max(0, fromDhmz(pick.symbol))).put("rain", mm(rain)).put("wind", windTxt));
+            per.put(e.getKey(), dayHours);
         }
-        m.put("hours", hours).put("days", days);
+        m.put("hours", hours).put("days", days).put("byDay", per);
         if (days.length() > 0 && days.getJSONObject(0).getString("date").equals(today)) {
             JSONObject d0 = days.getJSONObject(0);
             m.put("hi", d0.getDouble("max")).put("lo", d0.getDouble("min"));
@@ -478,9 +547,10 @@ final class Weather {
     // ================================================================== Open-Meteo
     static JSONObject openMeteo(double[] ll, String place) throws Exception {
         JSONObject o = new JSONObject(http(String.format(Locale.US, "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f"
-                + "&current=temperature_2m,weather_code,is_day"
-                + "&hourly=temperature_2m,weather_code,is_day&forecast_hours=30"
-                + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset"
+                + "&current=temperature_2m,weather_code,is_day,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,pressure_msl"
+                + "&hourly=temperature_2m,weather_code,is_day,precipitation_probability,wind_speed_10m,wind_direction_10m"
+                + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,"
+                + "wind_speed_10m_max,wind_direction_10m_dominant,uv_index_max,sunrise,sunset"
                 + "&timezone=auto&forecast_days=7", ll[0], ll[1])));
         return parseOpenMeteo(o, ll, place, System.currentTimeMillis());
     }
@@ -492,33 +562,57 @@ final class Weather {
         m.put("src", OPEN_METEO).put("srcLabel", "Open-Meteo").put("place", place).put("lat", ll[0]).put("lon", ll[1])
                 .put("temp", cur.getDouble("temperature_2m")).put("cat", cat).put("day", cur.optInt("is_day", 1) == 1)
                 .put("desc", describe(cat));
+        if (cur.has("apparent_temperature")) m.put("feels", cur.getDouble("apparent_temperature"));
+        if (cur.has("relative_humidity_2m")) m.put("humidity", Math.round(cur.getDouble("relative_humidity_2m")));
+        if (cur.has("pressure_msl")) m.put("pressure", Math.round(cur.getDouble("pressure_msl")));
+        if (cur.has("wind_speed_10m")) m.put("wind", wind(compass(cur.optDouble("wind_direction_10m")), cur.getDouble("wind_speed_10m")));
 
         SimpleDateFormat iso = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm", Locale.ROOT);
         JSONObject hr = o.getJSONObject("hourly");
         JSONArray ht = hr.getJSONArray("time"), htemp = hr.getJSONArray("temperature_2m"), hcode = hr.getJSONArray("weather_code"),
                 hday = hr.optJSONArray("is_day");
+        JSONArray hprob = hr.optJSONArray("precipitation_probability"), hws = hr.optJSONArray("wind_speed_10m"),
+                hwd = hr.optJSONArray("wind_direction_10m");
         JSONArray hours = new JSONArray();
+        JSONObject per = new JSONObject();
         int skip = 0;
-        for (int i = 0; i < ht.length() && hours.length() < 4; i++) {
-            Date d = iso.parse(ht.getString(i));
-            if (d.getTime() <= now) continue;
-            if (skip++ % 3 != 2) continue; // every 3 hours, like the other sources
+        for (int i = 0; i < ht.length(); i++) {
+            String ts = ht.getString(i);
+            Date d = iso.parse(ts);
             Calendar c = Calendar.getInstance();
             c.setTime(d);
-            hours.put(new JSONObject().put("h", c.get(Calendar.HOUR_OF_DAY)).put("cat", fromWmo(hcode.optInt(i)))
+            int h = c.get(Calendar.HOUR_OF_DAY);
+            if (h % 3 == 0) { // every 3 hours for the day details
+                String date = ts.substring(0, 10);
+                if (!per.has(date)) per.put(date, new JSONArray());
+                int pr = hprob != null ? hprob.optInt(i, 0) : 0;
+                per.getJSONArray(date).put(new JSONObject().put("h", h).put("cat", fromWmo(hcode.optInt(i)))
+                        .put("day", hday == null || hday.optInt(i, 1) == 1).put("t", htemp.optDouble(i))
+                        .put("rain", pr >= 10 ? pr + " %" : "")
+                        .put("wind", hws != null ? wind(compass(hwd != null ? hwd.optDouble(i) : Double.NaN), hws.optDouble(i)) : ""));
+            }
+            if (d.getTime() <= now || hours.length() >= 4) continue;
+            if (skip++ % 3 != 2) continue; // every 3 hours, like the other sources
+            hours.put(new JSONObject().put("h", h).put("cat", fromWmo(hcode.optInt(i)))
                     .put("day", hday == null || hday.optInt(i, 1) == 1).put("t", htemp.optDouble(i)));
         }
-        m.put("hours", hours);
+        m.put("hours", hours).put("byDay", per);
 
         JSONObject d = o.getJSONObject("daily");
         JSONArray time = d.getJSONArray("time"), code = d.getJSONArray("weather_code"), max = d.getJSONArray("temperature_2m_max"),
                 min = d.getJSONArray("temperature_2m_min"), rain = d.optJSONArray("precipitation_probability_max");
+        JSONArray wmax = d.optJSONArray("wind_speed_10m_max"), wdir = d.optJSONArray("wind_direction_10m_dominant"),
+                uv = d.optJSONArray("uv_index_max");
         JSONArray days = new JSONArray();
         for (int i = 0; i < time.length() && i < 7; i++) {
             int r = rain != null ? rain.optInt(i, 0) : 0;
-            days.put(new JSONObject().put("date", time.getString(i)).put("max", max.optDouble(i)).put("min", min.optDouble(i))
-                    .put("cat", fromWmo(code.optInt(i))).put("rain", r >= 10 ? r + " %" : ""));
+            JSONObject day = new JSONObject().put("date", time.getString(i)).put("max", max.optDouble(i)).put("min", min.optDouble(i))
+                    .put("cat", fromWmo(code.optInt(i))).put("rain", r >= 10 ? r + " %" : "");
+            if (wmax != null) day.put("wind", wind(compass(wdir != null ? wdir.optDouble(i) : Double.NaN), wmax.optDouble(i)));
+            if (uv != null && !Double.isNaN(uv.optDouble(i))) day.put("uv", Math.round(uv.optDouble(i)));
+            days.put(day);
         }
+        if (uv != null && !Double.isNaN(uv.optDouble(0))) m.put("uv", Math.round(uv.optDouble(0)));
         m.put("days", days);
         if (days.length() > 0) {
             m.put("hi", days.getJSONObject(0).getDouble("max")).put("lo", days.getJSONObject(0).getDouble("min"));
@@ -560,16 +654,33 @@ final class Weather {
         }
         m.put("src", WTTR).put("srcLabel", "wttr.in").put("place", place).put("lat", lat).put("lon", lon)
                 .put("temp", cur.getDouble("temp_C")).put("cat", cat).put("day", hr >= 7 && hr < 18).put("desc", desc);
+        if (cur.has("FeelsLikeC")) m.put("feels", cur.getDouble("FeelsLikeC"));
+        if (cur.has("humidity")) m.put("humidity", cur.getLong("humidity"));
+        if (cur.has("pressure")) m.put("pressure", cur.getLong("pressure"));
+        if (cur.has("windspeedKmph")) m.put("wind", wind(cur.optString("winddir16Point"), cur.getDouble("windspeedKmph")));
+        if (cur.has("uvIndex")) m.put("uv", cur.getLong("uvIndex"));
 
         JSONArray w = o.getJSONArray("weather");
         JSONArray hours = new JSONArray(), days = new JSONArray();
+        JSONObject per = new JSONObject();
         for (int d = 0; d < w.length(); d++) {
             JSONObject day = w.getJSONObject(d);
             JSONArray hs = day.getJSONArray("hourly");
+            JSONArray dayHours = new JSONArray();
             int rain = 0;
+            double windMax = 0;
+            String windDir = "";
             for (int i = 0; i < hs.length(); i++) {
                 JSONObject h = hs.getJSONObject(i);
                 int at = Integer.parseInt(h.getString("time")) / 100;
+                int cr = h.optInt("chanceofrain");
+                dayHours.put(new JSONObject().put("h", at).put("cat", fromWwo(h.optInt("weatherCode"))).put("day", at >= 7 && at < 18)
+                        .put("t", h.getDouble("tempC")).put("rain", cr >= 10 ? cr + " %" : "")
+                        .put("wind", wind(h.optString("winddir16Point"), h.optDouble("windspeedKmph"))));
+                if (h.optDouble("windspeedKmph") >= windMax) {
+                    windMax = h.optDouble("windspeedKmph");
+                    windDir = h.optString("winddir16Point");
+                }
                 if (d == 0 && at + 3 > hr) rain = Math.max(rain, h.optInt("chanceofrain"));
                 if (d > 0) rain = Math.max(rain, h.optInt("chanceofrain"));
                 if ((d > 0 || at > hr) && hours.length() < 4) {
@@ -578,9 +689,11 @@ final class Weather {
                 }
             }
             JSONObject noon = hs.getJSONObject(Math.min(4, hs.length() - 1));
+            per.put(day.getString("date"), dayHours);
             days.put(new JSONObject().put("date", day.getString("date")).put("max", day.getDouble("maxtempC"))
                     .put("min", day.getDouble("mintempC")).put("cat", fromWwo(noon.optInt("weatherCode")))
-                    .put("rain", rain >= 10 ? rain + " %" : ""));
+                    .put("rain", rain >= 10 ? rain + " %" : "").put("wind", wind(windDir, windMax))
+                    .put("uv", day.optLong("uvIndex", noon.optLong("uvIndex"))));
             if (d == 0) {
                 m.put("hi", day.getDouble("maxtempC")).put("lo", day.getDouble("mintempC"))
                         .put("rain", rain >= 20 ? "rain " + rain + " %" : "");
@@ -591,7 +704,7 @@ final class Weather {
                 }
             }
         }
-        m.put("hours", hours).put("days", days);
+        m.put("hours", hours).put("days", days).put("byDay", per);
         return m;
     }
 }
