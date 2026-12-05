@@ -868,6 +868,7 @@ public class MainActivity extends Activity {
         clap = null;
         if (voice != null) voice.stop();
         voice = null;
+        duck(false); // never leave music lowered
     }
 
     @Override

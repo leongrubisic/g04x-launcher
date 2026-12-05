@@ -182,7 +182,9 @@ final class VoiceListener {
                     String heard = text(raw, done ? "text" : "partial");
                     if (heard.length() > 0) heardWake = heard;
                     // the grammar only knows the wake phrase, so its last word alone is a reliable enough match
-                    if (heard.contains(wake) || heard.endsWith(wakeWord)) {
+                    // while music plays, the speaker can fool it, so require the whole phrase then
+                    boolean music = ((android.media.AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE)).isMusicActive();
+                    if (heard.contains(wake) || (!music && heard.endsWith(wakeWord))) {
                         state = "heard the wake phrase – listening for a command";
                         Vosk.reset(wakeRec);
                         Vosk.reset(cmdRec);

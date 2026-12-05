@@ -76,15 +76,21 @@ public class RadioService extends Service {
         public void onAudioFocusChange(int change) {
             if (change == AudioManager.AUDIOFOCUS_LOSS) {
                 pause();
-            } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
+            } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
+                // e.g. the voice assistant listening: just play quieter
+                if (player != null) player.setVolume(0.15f, 0.15f);
+            } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
                 if (player != null && player.isPlaying()) {
                     pausedByFocus = true;
                     player.pause();
                     state(PlaybackState.STATE_PAUSED);
                 }
-            } else if (change == AudioManager.AUDIOFOCUS_GAIN && pausedByFocus) {
-                pausedByFocus = false;
-                resume();
+            } else if (change == AudioManager.AUDIOFOCUS_GAIN) {
+                if (player != null) player.setVolume(1f, 1f);
+                if (pausedByFocus) {
+                    pausedByFocus = false;
+                    resume();
+                }
             }
         }
     };
