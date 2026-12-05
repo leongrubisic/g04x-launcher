@@ -95,7 +95,11 @@ public class RadioService extends Service {
         }
     };
 
-    private void start(String n, String u) {
+    private RadioStream stream;
+    private int gen; // ignores results of an older start()
+    private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    private void start(String n, final String u) {
         if (u == null) return;
         release();
         name = n;
@@ -107,30 +111,83 @@ public class RadioService extends Service {
         publishMetadata();
         state(PlaybackState.STATE_BUFFERING);
         foreground();
+        final int my = ++gen;
+        // connect off the main thread with our own stream reader; fall back to MediaPlayer's own HTTP
+        new Thread(new Runnable() {
+            public void run() {
+                RadioStream s = null;
+                String direct = null;
+                try {
+                    s = RadioStream.open(u);
+                } catch (RadioStream.Hls h) {
+                    direct = h.url;
+                } catch (Exception e) {
+                    direct = u;
+                }
+                final RadioStream fs = s;
+                final String fd = direct;
+                ui.post(new Runnable() {
+                    public void run() {
+                        if (my != gen) { // stopped or another station meanwhile
+                            if (fs != null) fs.close();
+                            return;
+                        }
+                        play(fs, fd, my);
+                    }
+                });
+            }
+        }, "radio-connect").start();
+    }
+
+    private void play(RadioStream s, String direct, final int my) {
+        stream = s;
         try {
             player = new MediaPlayer();
             player.setAudioAttributes(new AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
             player.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK);
-            player.setDataSource(u);
+            if (s != null) player.setDataSource(s);
+            else player.setDataSource(direct);
             player.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
                 public void onPrepared(MediaPlayer mp) {
+                    if (my != gen) return;
+                    ui.removeCallbacks(watchdog);
                     mp.start();
                     state(PlaybackState.STATE_PLAYING);
                 }
             });
             player.setOnErrorListener(new MediaPlayer.OnErrorListener() {
                 public boolean onError(MediaPlayer mp, int what, int extra) {
-                    Toast.makeText(RadioService.this, "Station \"" + name + "\" can't be played", Toast.LENGTH_LONG).show();
-                    stopAll();
+                    if (my != gen) return true;
+                    fail("can't be played (" + what + "/" + extra + ")");
                     return true;
                 }
             });
+            player.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
+                public void onCompletion(MediaPlayer mp) {
+                    if (my == gen) fail("stream ended");
+                }
+            });
             player.prepareAsync();
+            ui.removeCallbacks(watchdog);
+            ui.postDelayed(watchdog, 25000);
         } catch (Exception e) {
-            Toast.makeText(this, "Station can't be played", Toast.LENGTH_LONG).show();
-            stopAll();
+            fail("can't be played (" + e.getMessage() + ")");
         }
+    }
+
+    /** Never sit silently "buffering": give up after 25 s and say why. */
+    private final Runnable watchdog = new Runnable() {
+        public void run() {
+            if (player == null) return;
+            RadioStream s = stream;
+            fail(s != null && s.received() == 0 ? "isn't sending any audio" : "isn't responding");
+        }
+    };
+
+    private void fail(String why) {
+        Toast.makeText(this, "Station \"" + name + "\" " + why, Toast.LENGTH_LONG).show();
+        stopAll();
     }
 
     private void publishMetadata() {
@@ -188,14 +245,7 @@ public class RadioService extends Service {
 
     private void pause() {
         pausedByFocus = false;
-        if (player != null) {
-            try {
-                player.stop();
-            } catch (Exception ignored) {
-            }
-            player.release();
-            player = null;
-        }
+        release(); // also cancels a connection still in progress
         state(PlaybackState.STATE_PAUSED);
     }
 
@@ -237,6 +287,10 @@ public class RadioService extends Service {
     }
 
     private void release() {
+        gen++;
+        ui.removeCallbacks(watchdog);
+        if (stream != null) stream.close();
+        stream = null;
         if (player != null) {
             try {
                 player.stop();
