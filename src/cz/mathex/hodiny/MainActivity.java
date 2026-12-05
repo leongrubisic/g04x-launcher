@@ -109,6 +109,9 @@ public class MainActivity extends Activity {
     private SensorManager sensors;
     private Sensor lightSensor, proxSensor;
     private float lux = -1, bright = -1;
+    // night dimming: in a dark room, standby drops to minimum brightness after a delay; a tap restores it
+    private long standbySince;
+    private boolean nightDimmed, swallowDim;
     private boolean darkRoom;
     private long proxNearAt;
     private float luxBase = -1;
@@ -801,6 +804,19 @@ public class MainActivity extends Activity {
     @Override
     public boolean dispatchTouchEvent(MotionEvent e) {
         lastTouch = System.currentTimeMillis();
+        if (nightDimmed && standbyOn && e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            // first tap only brings the brightness back; standby stays
+            nightDimmed = false;
+            standbySince = System.currentTimeMillis();
+            swallowDim = true;
+            applyBrightness();
+            return true;
+        }
+        if (swallowDim) {
+            int ac = e.getActionMasked();
+            if (ac == MotionEvent.ACTION_UP || ac == MotionEvent.ACTION_CANCEL) swallowDim = false;
+            return true;
+        }
         if (quickMenu != null) { // rychlé menu na standby: dotyky patří jemu
             if (swallowTouch) {
                 if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL)
@@ -860,6 +876,15 @@ public class MainActivity extends Activity {
             if (now - Prefs.get(MainActivity.this).getLong("weather_ts", 0) > WEATHER_EVERY) loadWeather();
             if (!standbyOn && hasWindowFocus() && standbyIdle() > 0 && now - lastTouch > standbyIdle()) setStandby(true);
             if (standbyOn) {
+                long dimAfter = Prefs.get(MainActivity.this).getInt("night_dim_sec", 30) * 1000L;
+                boolean dark = isDark();
+                if (!nightDimmed && dimAfter > 0 && dark && now - standbySince > dimAfter) {
+                    nightDimmed = true;
+                    applyBrightness();
+                } else if (nightDimmed && !dark) { // lights came on
+                    nightDimmed = false;
+                    applyBrightness();
+                }
                 updateAmbient(); // sama se omezí na jednou za 8 s
                 if (c.get(Calendar.SECOND) % 3 == 0) checkArt();
             }
@@ -883,6 +908,11 @@ public class MainActivity extends Activity {
 
     private void setStandby(boolean on) {
         if (on && pager != null && pager.page() != 0) pager.setPage(0, false);
+        if (on && !standbyOn) standbySince = System.currentTimeMillis();
+        if (!on && nightDimmed) {
+            nightDimmed = false;
+            applyBrightness();
+        }
         boolean was = standbyOn;
         standbyOn = on;
         standby.animate().cancel();
@@ -942,7 +972,9 @@ public class MainActivity extends Activity {
      */
     private void applyBrightness() {
         WindowManager.LayoutParams lp = getWindow().getAttributes();
-        if (lightSensor == null || bright < 0) {
+        if (nightDimmed && standbyOn) {
+            lp.screenBrightness = 0.01f; // lowest the panel goes without switching off
+        } else if (lightSensor == null || bright < 0) {
             lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
         } else {
             lp.screenBrightness = Math.max(0.12f, bright);

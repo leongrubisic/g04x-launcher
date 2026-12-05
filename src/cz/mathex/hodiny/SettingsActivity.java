@@ -376,6 +376,17 @@ public class SettingsActivity extends BaseActivity {
         note("The standby background takes a tint from the bulb, and Lava, Bauhaus, Memphis and Pop art use its colour. When music plays, the album colour wins.");
         toggle("Standby in the album cover colour", "art_color", true, null);
         toggle("Weather on standby", "standby_weather", true, null);
+        heading("Dim to minimum at night");
+        final int[] dims = {0, 30, 60, 300};
+        int ds = 1;
+        for (int i = 0; i < dims.length; i++) if (dims[i] == sp.getInt("night_dim_sec", 30)) ds = i;
+        choices(new String[]{"Off", "after 30 s", "after 1 min", "after 5 min"}, ds, new Pick() {
+            public void pick(int i) {
+                sp.edit().putInt("night_dim_sec", dims[i]).apply();
+                render();
+            }
+        });
+        note("When the room is dark (light sensor), standby drops to the lowest brightness. Tap once to bring it back.");
         heading("Standby starts after");
         final int[] idle = {15, 30, 60, 120, 300, 0};
         int is = 0;
