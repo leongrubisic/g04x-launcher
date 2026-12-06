@@ -460,6 +460,7 @@ public class MainActivity extends Activity {
         sbCenter.setVisibility(View.GONE); // replaced by the faces in StandbyFace (the original = "Classic")
         sbFace = new StandbyFace(this);
         sbFace.setStyle(StandbyFace.resolve(this));
+        updateSbWeather();
         standby.addView(sbFace, new FrameLayout.LayoutParams(-1, -1));
 
         // current weather in the top-right corner of standby
@@ -834,6 +835,7 @@ public class MainActivity extends Activity {
         }
         pattern.setKind(Prefs.get(this).getInt("home_pattern", 0));
         sbFace.setStyle(StandbyFace.resolve(this));
+        updateSbWeather();
         lastAmbient = 0; // after coming back from settings load the colour at once
         updateAmbient();
         Ui.immersive(this);
@@ -962,10 +964,13 @@ public class MainActivity extends Activity {
             sbWarn.setVisibility(View.VISIBLE);
         }
         boolean show = sbWeatherText != null && mc == null && Prefs.get(this).getBoolean("standby_weather", true);
-        sbWeather.setVisibility(show ? View.VISIBLE : View.GONE);
-        if (!show) return;
+        boolean inFace = show && sbFace.drawsWeather(); // Flip shows it big between the date and the time
+        sbWeather.setVisibility(show && !inFace ? View.VISIBLE : View.GONE);
         int hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
         int col = isDark() ? Ui.FAINT : Ui.SOFT;
+        sbFace.setWeather(inFace ? sbWeatherText : null, Weather.icon(sbWeatherCode, sbWeatherDay && hr >= 6 && hr < 19),
+                isDark() ? Ui.FAINT : Ui.DIM);
+        if (!show || inFace) return;
         sbWeatherIcon.setImageResource(Weather.icon(sbWeatherCode, sbWeatherDay && hr >= 6 && hr < 19));
         Ui.tint(sbWeatherIcon, col);
         sbWeatherTemp.setText(sbWeatherText);
@@ -1214,6 +1219,7 @@ public class MainActivity extends Activity {
         standbyBg();
         updateSbWeather();
         sbFace.setStyle(StandbyFace.resolve(this)); // change in settings / rotation
+        updateSbWeather();
         updateAmbient();
         applyBrightness();
     }
@@ -1929,6 +1935,7 @@ public class MainActivity extends Activity {
         int next = pool[idx];
         Prefs.get(this).edit().putInt("standby_style", next).putInt("standby_rotate", 0).apply();
         sbFace.setStyle(next);
+        updateSbWeather();
         android.widget.Toast.makeText(this, StandbyFace.NAMES[next], android.widget.Toast.LENGTH_SHORT).show();
     }
 

@@ -154,6 +154,23 @@ public class StandbyFace extends View {
         return style;
     }
 
+    private String wxText;
+    private int wxIcon, wxColor;
+
+    /** Temperature for faces that draw it themselves (Flip); null hides it. */
+    void setWeather(String text, int icon, int color) {
+        boolean same = text == null ? wxText == null : text.equals(wxText) && icon == wxIcon && color == wxColor;
+        wxText = text;
+        wxIcon = icon;
+        wxColor = color;
+        if (!same) invalidate();
+    }
+
+    /** Faces that show the weather inside (the corner card is then hidden). */
+    boolean drawsWeather() {
+        return style == FLIP;
+    }
+
     void setAlarm(String time, String left) {
         alarmTime = time;
         alarmLeft = left;
@@ -388,13 +405,14 @@ public class StandbyFace extends View {
         }
         float prog = Math.min(1f, (SystemClock.uptimeMillis() - flipStart) / (float) FLIP_MS);
 
-        float ch = H * .48f, cw = ch * .68f, gap = H * .035f, colon = H * .15f;
+        boolean wx = wxText != null;
+        float ch = H * (wx ? .40f : .48f), cw = ch * .68f, gap = H * .035f, colon = H * .15f;
         float total = 4 * cw + 2 * gap + colon;
         if (total > W * .92f) {
             float k = W * .92f / total;
             ch *= k; cw *= k; gap *= k; colon *= k; total *= k;
         }
-        float x = (W - total) / 2, top = H * .53f - ch / 2;
+        float x = (W - total) / 2, top = H * (wx ? .615f : .53f) - ch / 2;
         for (int i = 0; i < 4; i++) {
             char nd = flipShown.charAt(i), od = flipOld.charAt(i);
             card(c, x, top, cw, ch, String.valueOf(od), String.valueOf(nd), nd == od ? 1f : prog);
@@ -407,8 +425,30 @@ public class StandbyFace extends View {
                 c.drawCircle(dx, top + ch * .64f, ch * .035f, p);
             }
         }
-        text(c, dateLine(now), W / 2, H * .14f, H * .05f, Ui.DIM, Ui.regular(), Paint.Align.CENTER);
-        alarm(c, W / 2, H * .9f, H * .05f, Paint.Align.CENTER);
+        if (wx) {
+            // date, then the temperature (twice the corner card's size), then the cards
+            text(c, dateLine(now), W / 2, H * .08f, H * .05f, Ui.DIM, Ui.regular(), Paint.Align.CENTER);
+            float ts = H * .12f, cy = H * .205f;
+            p.setTypeface(Ui.display());
+            p.setTextSize(ts);
+            p.setLetterSpacing(0);
+            float tw = p.measureText(wxText), is = ts * 1.1f, gapI = ts * .2f;
+            float x0 = (W - (is + gapI + tw)) / 2;
+            android.graphics.drawable.Drawable d = wxIcon != 0 ? getContext().getDrawable(wxIcon) : null;
+            if (d != null) {
+                d = d.mutate();
+                d.setTint(wxColor);
+                d.setBounds((int) x0, (int) (cy - is / 2), (int) (x0 + is), (int) (cy + is / 2));
+                d.draw(c);
+            } else {
+                x0 -= (is + gapI) / 2;
+            }
+            text(c, wxText, x0 + is + gapI, cy, ts, wxColor, Ui.display(), Paint.Align.LEFT);
+            alarm(c, W / 2, H * .925f, H * .05f, Paint.Align.CENTER);
+        } else {
+            text(c, dateLine(now), W / 2, H * .14f, H * .05f, Ui.DIM, Ui.regular(), Paint.Align.CENTER);
+            alarm(c, W / 2, H * .9f, H * .05f, Paint.Align.CENTER);
+        }
         if (prog < 1f) postInvalidateOnAnimation();
     }
 
