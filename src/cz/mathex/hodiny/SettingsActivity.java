@@ -319,12 +319,14 @@ public class SettingsActivity extends BaseActivity {
         int tileW = (sw - 2 * px(.0625f) - px(.46f) - px(.045f) - gap) / 2;
         int prevH = tileW * sh / sw;
         LinearLayout row = null;
+        int shown = 0;
         for (int i = 0; i < StandbyFace.COUNT; i++) {
+            if (StandbyFace.hidden(i)) continue;
             final int idx = i;
-            if (i % 2 == 0) {
+            if (shown++ % 2 == 0) {
                 row = Ui.box(this, false);
                 LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2);
-                rl.topMargin = px(i == 0 ? .02f : .025f);
+                rl.topMargin = px(shown == 1 ? .02f : .025f);
                 content.addView(row, rl);
             }
             boolean on = rot == 0 && i == sel;
@@ -365,7 +367,7 @@ public class SettingsActivity extends BaseActivity {
                 }
             });
             LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(tileW, -2);
-            if (i % 2 == 1) tl.leftMargin = gap;
+            if (shown % 2 == 0) tl.leftMargin = gap;
             row.addView(tile, tl);
         }
 

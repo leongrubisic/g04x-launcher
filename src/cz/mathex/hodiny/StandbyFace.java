@@ -35,6 +35,13 @@ public class StandbyFace extends View {
     private static final int RED = 0xFFE5442E, BLUE = 0xFF2F62B5, YELLOW = 0xFFF2C230,
             PINK = 0xFFF29BB8, MINT = 0xFF7FD6C2, LILAC = 0xFFB49BF2;
     static final int COUNT = NAMES.length;
+    /** Faces taken out of the picker and rotation (code kept for now). */
+    private static final int[] HIDDEN = {WORDS, DOTS, EYES, BAUHAUS, MONDRIAN, MEMPHIS, SWISS, POP, KONSTRUKT};
+
+    static boolean hidden(int i) {
+        for (int h : HIDDEN) if (h == i) return true;
+        return false;
+    }
 
     private static final Locale CS = Locale.ENGLISH;
     // Sun position location: default Makarska, updated from the weather location
@@ -100,10 +107,15 @@ public class StandbyFace extends View {
 
     /** Faces to rotate between (favourites, or all). */
     static int[] pool(Context c) {
-        int f = favs(c), n = 0;
-        for (int i = 0; i < COUNT; i++) if ((f & (1 << i)) != 0) n++;
-        int[] out = new int[n == 0 ? COUNT : n];
-        for (int i = 0, k = 0; i < COUNT; i++) if (n == 0 || (f & (1 << i)) != 0) out[k++] = i;
+        int f = favs(c), n = 0, all = 0;
+        for (int i = 0; i < COUNT; i++) {
+            if (hidden(i)) continue;
+            all++;
+            if ((f & (1 << i)) != 0) n++;
+        }
+        int[] out = new int[n == 0 ? all : n];
+        for (int i = 0, k = 0; i < COUNT; i++)
+            if (!hidden(i) && (n == 0 || (f & (1 << i)) != 0)) out[k++] = i;
         return out;
     }
 
@@ -118,7 +130,7 @@ public class StandbyFace extends View {
             return pool[k % pool.length];
         }
         int s = Prefs.get(c).getInt("standby_style", CLASSIC);
-        return s >= 0 && s < COUNT ? s : CLASSIC;
+        return s >= 0 && s < COUNT && !hidden(s) ? s : CLASSIC;
     }
 
     void setStyle(int s) {
