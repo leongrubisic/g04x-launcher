@@ -18,6 +18,7 @@ import java.net.Socket;
 import java.net.URLDecoder;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Collections;
 import java.util.Locale;
 import java.util.Map;
 
@@ -27,6 +28,15 @@ import java.util.Map;
  */
 final class RemoteServer {
     static final int PORT = 8080;
+    /** Files of the "install as app" part of the panel → content type. */
+    private static final Map<String, String> STATIC = new java.util.HashMap<>();
+
+    static {
+        STATIC.put("/manifest.webmanifest", "application/manifest+json");
+        STATIC.put("/sw.js", "text/javascript; charset=utf-8");
+        STATIC.put("/icon-192.png", "image/png");
+        STATIC.put("/icon-512.png", "image/png");
+    }
     private static volatile ServerSocket server;
     private static TextToSpeech tts;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
@@ -125,6 +135,22 @@ final class RemoteServer {
         }
     }
 
+    /** "http://100.x.y.z:8080" when Tailscale (or another VPN in 100.64.0.0/10) is up, else null. */
+    static String tailscaleAddress() {
+        try {
+            for (java.net.NetworkInterface ni : Collections.list(java.net.NetworkInterface.getNetworkInterfaces())) {
+                if (!ni.isUp()) continue;
+                for (java.net.InetAddress a : Collections.list(ni.getInetAddresses())) {
+                    byte[] b = a.getAddress();
+                    if (b.length == 4 && (b[0] & 0xFF) == 100 && (b[1] & 0xC0) == 64)
+                        return "http://" + a.getHostAddress() + ":" + PORT;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
     // ------------------------------------------------------------------ HTTP
     private static void handle(Context c, Socket s) {
         try {
@@ -165,6 +191,8 @@ final class RemoteServer {
             OutputStream out = s.getOutputStream();
             if (method.equals("GET") && (path.equals("/") || path.equals("/index.html"))) {
                 send(out, 200, "text/html; charset=utf-8", page(c));
+            } else if (method.equals("GET") && STATIC.containsKey(path)) { // app icon, manifest, service worker
+                send(out, 200, STATIC.get(path), Prefs.readAll(c.getAssets().open(path.substring(1))));
             } else if (path.startsWith("/api/")) {
                 String bad = checkPin(c, givenPin);
                 if (bad != null) {

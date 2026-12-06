@@ -162,14 +162,14 @@ adb -s 192.168.1.107:5555 shell setprop persist.adb.tcp.port 5555
 Download the latest `Hodiny-x.y.apk` from this repo's **Releases**, then:
 
 ```bat
-tools\windows\install-hodiny.bat Hodiny-4.1.apk 192.168.1.107
+tools\windows\install-hodiny.bat Hodiny-4.5.apk 192.168.1.107
 ```
 
 It installs the app, makes it the home screen and grants: microphone, music control (notification listener),
 showing the alarm over other apps, self-update. Manual equivalent:
 
 ```bat
-adb install -r Hodiny-4.1.apk
+adb install -r Hodiny-4.5.apk
 adb shell cmd package set-home-activity cz.mathex.hodiny/.MainActivity
 adb shell pm grant cz.mathex.hodiny android.permission.RECORD_AUDIO
 adb shell cmd notification allow_listener cz.mathex.hodiny/cz.mathex.hodiny.MediaListener
@@ -201,6 +201,23 @@ whitelists Hodiny, pre-compiles it, sets density 160. `clock-untune.bat` undoes 
 * **AI answers:** free key at console.groq.com → API Keys, paste it in the web panel (Settings → AI key).
 * **Croatian holidays** are built in – no calendar file needed.
 * **"Hey Google"** is not possible – Google Assistant doesn't run on this ROM.
+
+## Web panel from anywhere (Tailscale)
+
+The panel (`:8080`) is only on your home network. Tailscale makes it reachable from your phone anywhere,
+without opening anything on the router.
+
+1. On the clock: install **Tailscale** from F-Droid (or `adb install` its APK).
+2. Open it and sign in. If the login page can't open (the clock has no browser after `clock-tune.bat`),
+   use ⋮ → **Use an auth key** with a key from login.tailscale.com → Settings → Keys, or temporarily
+   `adb shell pm enable org.lineageos.jelly`.
+3. Keep it connected after every reboot (the clock reboots when unplugged):
+   Android Settings → Network & internet → VPN → Tailscale → ⚙ → **Always-on VPN** on, and
+   `adb shell dumpsys deviceidle whitelist +com.tailscale.ipn`.
+4. ⚙ Settings → System on the clock now shows "Anywhere (Tailscale): http://100.x.y.z:8080".
+   With MagicDNS you can also use `http://<clock-name>:8080`.
+5. Set a real **panel password** there (8+ characters, letters too).
+6. On the phone: open the address → browser menu → **Add to Home screen**.
 
 ## Restore stock firmware
 

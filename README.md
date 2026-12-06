@@ -47,7 +47,7 @@ This version is in English with Croatian defaults (Makarska weather, DHMZ, Croat
 - Also: *"how is the sea"*, *"how windy is it"*, *"good morning"* (the summary).
 - Claps 2/3/4 → configurable (wake, play/pause, say time, listen); clap to snooze/stop the alarm.
 
-**Web control panel** – `http://<clock-ip>:8080` on your phone (same Wi-Fi), protected by a PIN (⚙ Settings → System)
+**Web control panel** – `http://<clock-ip>:8080` on your phone, protected by a password (⚙ Settings → System); from anywhere via Tailscale; installable as a home-screen app
 - On-screen message / say it out loud, alarms, radio, music controls, sleep timer, volume, standby, settings
   (weather, source, calendars, warning region, sunrise, update repo), **backup & restore** of all settings.
 
@@ -58,7 +58,7 @@ This version is in English with Croatian defaults (Makarska weather, DHMZ, Croat
 ## Install / update
 
 ```bat
-tools\windows\install-hodiny.bat Hodiny-4.1.apk 192.168.1.107
+tools\windows\install-hodiny.bat Hodiny-4.5.apk 192.168.1.107
 ```
 
 Grants the microphone, music control, alarm-over-apps and self-update permissions and makes Hodiny the home screen.

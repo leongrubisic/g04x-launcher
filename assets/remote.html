@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#171310">
 <title>Hodiny Remote</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="theme-color" content="#171412">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hodiny">
 <style>
   :root {
     --bg: #171310; --tile: #241e19; --tile2: #2f2721; --ink: #f3ebe2; --dim: #a5978a;
@@ -72,7 +79,7 @@
     flex-direction: column; gap: 14px; padding: 24px; z-index: 10;
   }
   #lock.show { display: flex; }
-  #lock input { width: 200px; text-align: center; font-size: 28px; letter-spacing: .3em; flex: none; }
+  #lock input { width: 260px; max-width: 90%; text-align: center; font-size: 22px; letter-spacing: .1em; flex: none; }
   #lockErr { color: var(--bad); font-size: 14px; min-height: 20px; }
   .warn { border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; font-weight: 600; color: #1b1206; }
   .now { font-size: 15px; margin-bottom: 10px; }
@@ -87,8 +94,8 @@
 
 <div id="lock">
   <h1>Hodiny <span>Remote</span></h1>
-  <div class="muted">Enter the PIN shown on the clock: ⚙ Settings → System</div>
-  <input type="password" id="pin" inputmode="numeric" autocomplete="off" maxlength="8">
+  <div class="muted">Enter the panel password from the clock: ⚙ Settings → System</div>
+  <input type="password" id="pin" autocomplete="current-password" maxlength="64">
   <button class="primary" onclick="unlock()">Unlock</button>
   <div id="lockErr"></div>
 </div>
@@ -379,6 +386,7 @@
   });
   document.getElementById('msg').addEventListener('keydown', e => { if (e.key === 'Enter') sendMsg(); });
 
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {}); // only works over HTTPS
   document.getElementById('pin').addEventListener('keydown', e => { if (e.key === 'Enter') unlock(); });
   drawDays();
   load();

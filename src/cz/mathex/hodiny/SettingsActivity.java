@@ -1052,19 +1052,25 @@ public class SettingsActivity extends BaseActivity {
             }
         });
         if (RemoteServer.enabled(this)) {
-            String addr = RemoteServer.address(this);
-            note(addr != null ? "Open " + addr + " on your phone or PC (same Wi-Fi)." : "Connect the clock to Wi-Fi to use the panel.");
+            String addr = RemoteServer.address(this), ts = RemoteServer.tailscaleAddress();
+            note(addr != null ? "At home: " + addr : "Connect the clock to Wi-Fi to use the panel.");
+            note(ts != null ? "Anywhere (Tailscale): " + ts
+                    : "Anywhere: install Tailscale on the clock (see docs/INSTALL.md) – this then shows its 100.x address.");
+            note("On the phone: open the address → browser menu → \"Add to Home screen\" for an app icon.");
         }
         if (RemoteServer.enabled(this)) {
-            field("Panel PIN", RemoteServer.pin(this), "no PIN", InputType.TYPE_CLASS_NUMBER, new Saver() {
+            field("Panel password", RemoteServer.pin(this), "none", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+                    new Saver() {
                 public void save(String v) {
-                    Prefs.get(SettingsActivity.this).edit().putString("remote_pin", v.replaceAll("[^0-9]", "")).apply();
+                    Prefs.get(SettingsActivity.this).edit().putString("remote_pin", v.trim()).apply();
                     render();
                 }
             });
-            note(RemoteServer.pin(this).length() > 0
-                    ? "The panel asks for this PIN once per phone/browser. 5 wrong tries lock it for a minute."
-                    : "No PIN: anyone on your Wi-Fi can control the clock. Type a few digits above to lock it.");
+            String pw = RemoteServer.pin(this);
+            note(pw.length() == 0 ? "No password: anyone on your network can control the clock."
+                    : pw.length() < 8 ? "Asked once per phone/browser; 5 wrong tries lock it for a minute. "
+                    + "Use 8+ characters (letters too) if the panel is reachable from outside."
+                    : "Asked once per phone/browser; 5 wrong tries lock it for a minute.");
             note("Backup: the panel's Backup section downloads all settings, alarms and radio favourites as one file, "
                     + "and restores them after a reinstall.");
         }
