@@ -486,7 +486,7 @@ public class StandbyFace extends View {
         c.restore();
     }
 
-    // ------------------------------------------------------------------ 3 slovy
+    // ------------------------------------------------------------------ 3 words
     private static final String[] NUM = {"twelve", "one", "two", "three", "four", "five", "six", "seven",
             "eight", "nine", "ten", "eleven", "twelve"};
 
@@ -557,7 +557,7 @@ public class StandbyFace extends View {
         alarm(c, W / 2, H * .9f, H * .048f, Paint.Align.CENTER);
     }
 
-    // ------------------------------------------------------------------ 4 slunce
+    // ------------------------------------------------------------------ 4 sun
     /** Sunrise and sunset (hours as a decimal, local time) – simplified NOAA calculation. */
     static double[] sunTimes(Calendar day) {
         int doy = day.get(Calendar.DAY_OF_YEAR);
@@ -823,7 +823,7 @@ public class StandbyFace extends View {
         alarm(c, W / 2, H * .88f, H * .048f, Paint.Align.CENTER);
     }
 
-    // ------------------------------------------------------------------ 8 hladina
+    // ------------------------------------------------------------------ 8 water
     private void water(Canvas c, Calendar now) {
         float W = getWidth(), H = getHeight(), t = secs();
         float frac = (now.get(Calendar.MINUTE) + now.get(Calendar.SECOND) / 60f) / 60f; // the jar fills up over an hour
@@ -871,7 +871,7 @@ public class StandbyFace extends View {
         path.close();
     }
 
-    // ------------------------------------------------------------------ 9 planety
+    // ------------------------------------------------------------------ 9 planets
     private void orbit(Canvas c, Calendar now) {
         float W = getWidth(), H = getHeight();
         float ms = now.get(Calendar.MILLISECOND) / 1000f;
@@ -1341,7 +1341,7 @@ public class StandbyFace extends View {
         text(c, s, x + w / 2, y + h / 2, size, Ui.BG_STANDBY, Ui.medium(), Paint.Align.CENTER);
     }
 
-    // ------------------------------------------------------------------ 15 konstruktivismus
+    // ------------------------------------------------------------------ 15 constructivism
     private void konstrukt(Canvas c, Calendar now) {
         float W = getWidth(), H = getHeight();
         p.setShader(null);
