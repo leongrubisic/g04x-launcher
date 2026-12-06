@@ -592,6 +592,25 @@ final class HomePages {
     }
 
     /** "Dentist, tomorrow at 14:00" for the next upcoming event, or null. */
+    /** Events of today (0) or tomorrow (1) for the Agenda face: "9:30  Dentist"; today's finished ones left out. */
+    List<String> eventsFor(int offset) {
+        Calendar d = Calendar.getInstance();
+        d.set(Calendar.HOUR_OF_DAY, 0);
+        d.set(Calendar.MINUTE, 0);
+        d.set(Calendar.SECOND, 0);
+        d.set(Calendar.MILLISECOND, 0);
+        d.add(Calendar.DAY_OF_YEAR, offset);
+        List<String> out = new ArrayList<>();
+        String hol = Holidays.name(d);
+        if (hol != null) out.add(hol);
+        long now = System.currentTimeMillis();
+        for (CalendarFeed.Event e : eventsOn(d.getTimeInMillis())) {
+            if (offset == 0 && e.end < now) continue;
+            out.add(e.allDay ? e.title : new SimpleDateFormat("H:mm", Locale.ENGLISH).format(new Date(e.start)) + "  " + e.title);
+        }
+        return out;
+    }
+
     /** Today's events as spoken phrases ("Dentist at 9:30"), for the morning summary. */
     List<String> todaySpoken() {
         Calendar d = Calendar.getInstance();

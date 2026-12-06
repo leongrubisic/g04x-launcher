@@ -309,10 +309,10 @@ public class SettingsActivity extends BaseActivity {
         });
 
         heading("Standby look");
-        note("Tap to pick, long-press to mark ★ favourites – it rotates between them.");
+        note("Tap to choose up to " + StandbyFace.MAX_SELECTED + " looks. With more than one, swipe left or right on standby to switch.");
         final int rot = StandbyFace.rotation(this);
-        final int sel = sp.getInt("standby_style", StandbyFace.CLASSIC);
-        final int favs = StandbyFace.favs(this);
+        final java.util.List<Integer> chosen = new java.util.ArrayList<>();
+        for (int x : StandbyFace.selected(this)) chosen.add(x);
         android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
         int sw = Math.max(dm.widthPixels, dm.heightPixels), sh = Math.min(dm.widthPixels, dm.heightPixels);
         int gap = px(.025f);
@@ -329,8 +329,8 @@ public class SettingsActivity extends BaseActivity {
                 rl.topMargin = px(shown == 1 ? .02f : .025f);
                 content.addView(row, rl);
             }
-            boolean on = rot == 0 && i == sel;
-            boolean fav = (favs & (1 << i)) != 0;
+            boolean on = chosen.contains(i);
+            int order = chosen.indexOf(i) + 1;
             LinearLayout tile = Ui.box(this, true);
             android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
             android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
@@ -347,23 +347,25 @@ public class SettingsActivity extends BaseActivity {
             face.setAlarm("6:30", "· in 7 h");
             frame.addView(face, new android.widget.FrameLayout.LayoutParams(-1, -1));
             tile.addView(frame, new LinearLayout.LayoutParams(tileW, prevH));
-            TextView name = Ui.text(this, (fav ? "★ " : "") + StandbyFace.NAMES[i], .036f,
-                    on ? Ui.AMBER : fav ? Ui.INK : Ui.SOFT);
-            if (on || fav) name.setTypeface(Ui.medium());
+            TextView name = Ui.text(this, (on && chosen.size() > 1 ? order + " · " : on ? "✓ " : "") + StandbyFace.NAMES[i], .036f,
+                    on ? Ui.AMBER : Ui.SOFT);
+            if (on) name.setTypeface(Ui.medium());
             name.setPadding(px(.01f), px(.012f), 0, 0);
             tile.addView(name);
             tile.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
-                    sp.edit().putInt("standby_style", idx).putInt("standby_rotate", 0)
-                            .putBoolean("standby_random", false).apply();
+                    if (chosen.contains(idx)) {
+                        if (chosen.size() == 1) return; // at least one
+                        chosen.remove(Integer.valueOf(idx));
+                    } else if (chosen.size() >= StandbyFace.MAX_SELECTED) {
+                        Toast.makeText(SettingsActivity.this, "Up to " + StandbyFace.MAX_SELECTED + " – tap a chosen one to remove it",
+                                Toast.LENGTH_SHORT).show();
+                        return;
+                    } else {
+                        chosen.add(idx);
+                    }
+                    StandbyFace.setSelected(SettingsActivity.this, chosen);
                     render();
-                }
-            });
-            tile.setOnLongClickListener(new View.OnLongClickListener() {
-                public boolean onLongClick(View v) {
-                    sp.edit().putInt("standby_favs", StandbyFace.favs(SettingsActivity.this) ^ (1 << idx)).apply();
-                    render();
-                    return true;
                 }
             });
             LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(tileW, -2);
@@ -371,14 +373,17 @@ public class SettingsActivity extends BaseActivity {
             row.addView(tile, tl);
         }
 
-        heading("Rotate looks");
-        choices(new String[]{"No", "Every day", "Every hour"}, rot, new Pick() {
-            public void pick(int i) {
-                sp.edit().putInt("standby_rotate", i).putBoolean("standby_random", false).apply();
-                render();
-            }
-        });
-        note(favs == 0 ? "All looks rotate (none is ★)." : "Only ★ favourites rotate.");
+        if (chosen.size() > 1) {
+            heading("Switch looks");
+            choices(new String[]{"Only by swiping", "Every 15 min", "Every hour", "Every day"},
+                    rot == 3 ? 1 : rot == 2 ? 2 : rot == 1 ? 3 : 0, new Pick() {
+                public void pick(int i) {
+                    sp.edit().putInt("standby_rotate", i == 1 ? 3 : i == 2 ? 2 : i == 3 ? 1 : 0).apply();
+                    render();
+                }
+            });
+            note("Swiping on standby always works too.");
+        }
 
         heading("Colours");
         note("When music plays, the standby background takes the album cover colour.");

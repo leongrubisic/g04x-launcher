@@ -27,16 +27,18 @@ import java.util.TimeZone;
 public class StandbyFace extends View {
     static final int CLASSIC = 0, ANALOG = 1, FLIP = 2, WORDS = 3, SUN = 4, DOTS = 5,
             EYES = 6, LAVA = 7, WATER = 8, ORBIT = 9, BAUHAUS = 10,
-            MONDRIAN = 11, MEMPHIS = 12, SWISS = 13, POP = 14, KONSTRUKT = 15;
+            MONDRIAN = 11, MEMPHIS = 12, SWISS = 13, POP = 14, KONSTRUKT = 15,
+            SEA = 16, MOON = 17, WEATHER = 18, NIXIE = 19, TYPEWRITER = 20, AGENDA = 21;
     static final String[] NAMES = {"Classic", "Hands", "Flip", "Words", "Sun", "Dots",
             "Eyes", "Lava", "Water", "Planets", "Bauhaus",
-            "Mondrian", "Memphis", "Swiss", "Pop art", "Konstrukt"};
+            "Mondrian", "Memphis", "Swiss", "Pop art", "Konstrukt",
+            "Sea", "Moon", "Weather", "Nixie", "Typewriter", "Agenda"};
     private static final int CORAL = 0xFFE8735E, VIOLET = 0xFF9A88F2;
     private static final int RED = 0xFFE5442E, BLUE = 0xFF2F62B5, YELLOW = 0xFFF2C230,
             PINK = 0xFFF29BB8, MINT = 0xFF7FD6C2, LILAC = 0xFFB49BF2;
     static final int COUNT = NAMES.length;
     /** Faces taken out of the picker and rotation (code kept for now). */
-    private static final int[] HIDDEN = {WORDS, DOTS, EYES, BAUHAUS, MONDRIAN, MEMPHIS, SWISS, POP, KONSTRUKT};
+    private static final int[] HIDDEN = {WORDS, DOTS, EYES, ORBIT, BAUHAUS, MONDRIAN, MEMPHIS, SWISS, POP, KONSTRUKT};
 
     static boolean hidden(int i) {
         for (int h : HIDDEN) if (h == i) return true;
@@ -98,39 +100,68 @@ public class StandbyFace extends View {
         return Prefs.get(c).getInt("standby_favs", 0);
     }
 
-    /** Rotation: 0 = no, 1 = every day, 2 = every hour. */
-    static int rotation(Context c) {
+    static final int MAX_SELECTED = 3;
+
+    /** Chosen faces (1–3), in the order picked. Older versions stored one face in "standby_style". */
+    static int[] selected(Context c) {
         android.content.SharedPreferences sp = Prefs.get(c);
-        if (!sp.contains("standby_rotate") && sp.getBoolean("standby_random", false)) return 1; // older setting
-        return sp.getInt("standby_rotate", 0);
+        String v = sp.getString("standby_sel", null);
+        java.util.List<Integer> out = new java.util.ArrayList<>();
+        if (v != null) {
+            for (String x : v.split(",")) {
+                try {
+                    int i = Integer.parseInt(x.trim());
+                    if (i >= 0 && i < COUNT && !hidden(i) && !out.contains(i)) out.add(i);
+                } catch (Exception ignored) {
+                }
+            }
+        } else {
+            int s = sp.getInt("standby_style", CLASSIC);
+            if (s >= 0 && s < COUNT && !hidden(s)) out.add(s);
+        }
+        if (out.isEmpty()) out.add(CLASSIC);
+        int[] a = new int[Math.min(MAX_SELECTED, out.size())];
+        for (int i = 0; i < a.length; i++) a[i] = out.get(i);
+        return a;
     }
 
-    /** Faces to rotate between (favourites, or all). */
+    static void setSelected(Context c, java.util.List<Integer> sel) {
+        StringBuilder b = new StringBuilder();
+        for (int i : sel) b.append(b.length() > 0 ? "," : "").append(i);
+        Prefs.get(c).edit().putString("standby_sel", b.toString()).putInt("standby_offset", 0).apply();
+    }
+
+    /** Faces to switch between. */
     static int[] pool(Context c) {
-        int f = favs(c), n = 0, all = 0;
-        for (int i = 0; i < COUNT; i++) {
-            if (hidden(i)) continue;
-            all++;
-            if ((f & (1 << i)) != 0) n++;
-        }
-        int[] out = new int[n == 0 ? all : n];
-        for (int i = 0, k = 0; i < COUNT; i++)
-            if (!hidden(i) && (n == 0 || (f & (1 << i)) != 0)) out[k++] = i;
-        return out;
+        return selected(c);
     }
 
-    /** The face to show now. */
+    /** Rotation: 0 = only by swiping, 1 = every day, 2 = every hour, 3 = every 15 minutes. */
+    static int rotation(Context c) {
+        return Prefs.get(c).getInt("standby_rotate", 0);
+    }
+
+    /** The face to show now: the rotation period plus how far you've swiped. */
     static int resolve(Context c) {
+        int[] pool = pool(c);
+        if (pool.length == 1) return pool[0];
         int rot = rotation(c);
+        Calendar now = Calendar.getInstance();
+        long k = 0;
         if (rot > 0) {
-            int[] pool = pool(c);
-            Calendar now = Calendar.getInstance();
-            int k = now.get(Calendar.YEAR) * 366 + now.get(Calendar.DAY_OF_YEAR);
-            if (rot == 2) k = k * 24 + now.get(Calendar.HOUR_OF_DAY);
-            return pool[k % pool.length];
+            k = now.get(Calendar.YEAR) * 366L + now.get(Calendar.DAY_OF_YEAR);
+            if (rot >= 2) k = k * 24 + now.get(Calendar.HOUR_OF_DAY);
+            if (rot == 3) k = k * 4 + now.get(Calendar.MINUTE) / 15;
         }
-        int s = Prefs.get(c).getInt("standby_style", CLASSIC);
-        return s >= 0 && s < COUNT && !hidden(s) ? s : CLASSIC;
+        long off = Prefs.get(c).getInt("standby_offset", 0);
+        return pool[(int) (((k + off) % pool.length + pool.length) % pool.length)];
+    }
+
+    /** Swipe on standby: next (+1) or previous (-1) of the chosen faces. */
+    static int step(Context c, int dir) {
+        android.content.SharedPreferences sp = Prefs.get(c);
+        sp.edit().putInt("standby_offset", sp.getInt("standby_offset", 0) + dir).apply();
+        return resolve(c);
     }
 
     void setStyle(int s) {
@@ -180,7 +211,7 @@ public class StandbyFace extends View {
 
     /** Faces that show the weather inside (the corner card is then hidden). */
     boolean drawsWeather() {
-        return style == FLIP;
+        return style == FLIP || style == SEA || style == WEATHER || style == TYPEWRITER || style == AGENDA;
     }
 
     void setAlarm(String time, String left) {
@@ -233,10 +264,18 @@ public class StandbyFace extends View {
             case SWISS: swiss(c, now); break;
             case POP: pop(c, now); break;
             case KONSTRUKT: konstrukt(c, now); break;
+            case SEA: seaFace(c, now); break;
+            case MOON: moon(c, now); break;
+            case WEATHER: weatherFace(c, now); break;
+            case NIXIE: nixie(c, now); break;
+            case TYPEWRITER: typewriter(c, now); break;
+            case AGENDA: agenda(c, now); break;
             default: classic(c, now); break;
         }
         celebrate(c, now);
-        if (style == EYES || style == LAVA || style == WATER || style == ORBIT) postInvalidateDelayed(frameMs);
+        if (style == EYES || style == LAVA || style == WATER || style == ORBIT || style == SEA || style == WEATHER)
+            postInvalidateDelayed(frameMs);
+        else if (style == NIXIE) postInvalidateDelayed(frameMs * 5); // gentle flicker
     }
 
     /** On the full hour circles spread over the face (not in previews). */
@@ -1403,5 +1442,477 @@ public class StandbyFace extends View {
                 Paint.Align.CENTER);
         c.restore();
         alarm(c, W * .95f, H * .94f, H * .042f, Paint.Align.RIGHT);
+    }
+
+    // ================================================================== shared data for the newer faces
+    private long dataAt;
+    private org.json.JSONObject wxM, seaM;
+
+    /** Weather and sea models from the app's cache, re-read at most every 30 s. */
+    private void loadData() {
+        long now = SystemClock.uptimeMillis();
+        if (dataAt != 0 && now - dataAt < 30000) return;
+        dataAt = now;
+        try {
+            wxM = new org.json.JSONObject(Prefs.get(getContext()).getString("wx_model", "{}"));
+        } catch (Exception e) {
+            wxM = null;
+        }
+        seaM = Sea.model(getContext());
+    }
+
+    private String tempText() {
+        return wxM != null && wxM.has("temp") ? Math.round(wxM.optDouble("temp")) + "°" : null;
+    }
+
+    private java.util.List<String> agendaToday = new java.util.ArrayList<>(), agendaTomorrow = new java.util.ArrayList<>();
+
+    /** Events for the Agenda face ("9:30  Dentist"). */
+    void setAgenda(java.util.List<String> today, java.util.List<String> tomorrow) {
+        if (today.equals(agendaToday) && tomorrow.equals(agendaTomorrow)) return;
+        agendaToday = today;
+        agendaTomorrow = tomorrow;
+        if (style == AGENDA) invalidate();
+    }
+
+    private static int lerpColor(int a, int b, float t) {
+        return Ui.mix(a, b, Math.max(0f, Math.min(1f, t)));
+    }
+
+    /** 0 = night, 1 = full day, with dawn/dusk in between; dusk 0..1 peaks at sunrise and sunset. */
+    private float[] daylight(Calendar now) {
+        double[] st = sunTimes(now);
+        double t = now.get(Calendar.HOUR_OF_DAY) + now.get(Calendar.MINUTE) / 60.0;
+        float day = (float) Math.max(0, Math.min(1, Math.min(t - st[0] + .5, st[1] - t + .5)));
+        float dusk = (float) Math.max(0, 1 - Math.min(Math.abs(t - st[0]), Math.abs(t - st[1])) / .9);
+        return new float[]{day, dusk, (float) st[0], (float) st[1], (float) t};
+    }
+
+    // ------------------------------------------------------------------ 16 sea (Makarska and Biokovo)
+    private static final float[] BIOKOVO = { // x, y as fractions: the ridge seen from the sea
+            0f, .40f, .06f, .36f, .12f, .30f, .17f, .26f, .22f, .21f, .26f, .17f, .30f, .14f, .33f, .155f,
+            .37f, .12f, .41f, .145f, .46f, .175f, .52f, .20f, .58f, .23f, .63f, .22f, .68f, .25f, .74f, .29f,
+            .80f, .31f, .86f, .35f, .92f, .37f, 1f, .40f};
+
+    private void seaFace(Canvas c, Calendar now) {
+        loadData();
+        float W = getWidth(), H = getHeight(), t = secs();
+        float[] dl = daylight(now);
+        float day = dl[0], dusk = dl[1];
+        float horizon = H * .64f;
+        // sky
+        int skyTop = lerpColor(0xFF070B16, 0xFF3D6E9E, day), skyLow = lerpColor(0xFF121A2C, 0xFF8DB7D8, day);
+        skyLow = lerpColor(skyLow, 0xFFE58A55, dusk * .85f);
+        skyTop = lerpColor(skyTop, 0xFF4A3A6A, dusk * .5f);
+        p.setStyle(Paint.Style.FILL);
+        p.setShader(new android.graphics.LinearGradient(0, 0, 0, horizon, skyTop, skyLow, android.graphics.Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, W, horizon, p);
+        p.setShader(null);
+        // stars at night
+        if (day < .5f) {
+            java.util.Random r = new java.util.Random(7);
+            for (int i = 0; i < 60; i++) {
+                float a = (1 - day * 2) * (.4f + .6f * (float) Math.abs(Math.sin(t * .7 + i)));
+                p.setColor(((int) (a * 200) << 24) | 0xFFFFFF);
+                c.drawCircle(r.nextFloat() * W, r.nextFloat() * H * .45f, H * .003f, p);
+            }
+        }
+        // sun or moon on an arc behind the mountain
+        double rise = dl[2], set = dl[3], hrs = dl[4];
+        boolean sunUp = hrs > rise - .3 && hrs < set + .3;
+        double prog = sunUp ? (hrs - rise) / (set - rise) : ((hrs < rise ? hrs + 24 : hrs) - set) / (24 - (set - rise));
+        float bx = W * (.08f + .84f * (float) prog), by = H * (.42f - .32f * (float) Math.sin(Math.PI * prog));
+        p.setColor(sunUp ? lerpColor(0xFFFFE6A8, 0xFFFFA45C, dusk) : 0xFFE8E2CF);
+        c.drawCircle(bx, by, H * (sunUp ? .05f : .035f), p);
+        // Biokovo
+        path.reset();
+        path.moveTo(0, horizon);
+        for (int i = 0; i < BIOKOVO.length; i += 2) path.lineTo(W * BIOKOVO[i], H * (BIOKOVO[i + 1] + .14f));
+        path.lineTo(W, horizon);
+        path.close();
+        p.setColor(lerpColor(0xFF0C1018, 0xFF4F5E6E, day * .9f + dusk * .1f));
+        c.drawPath(path, p);
+        // town lights along the coast at night
+        if (day < .6f) {
+            java.util.Random r = new java.util.Random(3);
+            for (int i = 0; i < 45; i++) {
+                float a = 1 - day / .6f;
+                p.setColor(((int) (a * 230) << 24) | 0xFFD08A);
+                c.drawCircle(W * (.15f + .7f * r.nextFloat()), horizon - H * (.005f + .05f * r.nextFloat() * r.nextFloat()), H * .0035f, p);
+            }
+        }
+        // sea: waves follow the real wave height, the speed follows the wind
+        double wave = seaM != null ? seaM.optDouble("wave", .3) : .3, wind = seaM != null ? seaM.optDouble("wind", 8) : 8;
+        float amp = H * (.004f + (float) Math.min(wave, 3) * .012f), sp = .6f + (float) Math.min(wind, 60) / 25f;
+        int seaTop = lerpColor(0xFF0B1A2A, 0xFF2D6E92, day), seaBot = lerpColor(0xFF050C16, 0xFF15405E, day);
+        seaTop = lerpColor(seaTop, 0xFF7A5A6A, dusk * .4f);
+        p.setShader(new android.graphics.LinearGradient(0, horizon, 0, H, seaTop, seaBot, android.graphics.Shader.TileMode.CLAMP));
+        c.drawRect(0, horizon, W, H, p);
+        p.setShader(null);
+        for (int k = 0; k < 4; k++) {
+            float y = horizon + (H - horizon) * (.12f + k * .26f);
+            wave(y, amp * (.5f + k * .35f), (.03f - k * .005f) / (H / 480f), t * sp * (1 + k * .3f) + k * 1.7f, W, H);
+            p.setColor(lerpColor(seaTop, seaBot, .25f + k * .22f) & 0x00FFFFFF | 0xB0000000);
+            c.drawPath(path, p);
+        }
+        // sun/moon glitter on the water
+        p.setColor(sunUp ? 0x55FFE0A0 : 0x33E8E2CF);
+        for (int i = 0; i < 14; i++) {
+            float gy = horizon + (H - horizon) * (i / 14f) + H * .01f;
+            float gw = W * (.01f + .004f * i) * (1 + .5f * (float) Math.sin(t * 3 + i * 1.3f));
+            c.drawRect(bx - gw, gy, bx + gw, gy + H * .004f, p);
+        }
+        // text
+        String tm = time(now);
+        float size = fit(tm, H * .30f, W * .5f, Ui.display(), -0.04f);
+        p.setShadowLayer(H * .02f, 0, 0, 0x99000000);
+        bigTime(c, tm, W * .5f, H * .3f, size, 0xFFF4F1EA);
+        p.clearShadowLayer();
+        String tx = tempText();
+        String line = (tx != null ? tx + "   " : "") + dateLine(now);
+        text(c, line, W * .05f, H * .8f, H * .045f, 0xDDF4F1EA, Ui.medium(), Paint.Align.LEFT);
+        String sl = Sea.line(getContext());
+        if (sl != null) text(c, sl, W * .05f, H * .89f, H * .038f, 0xAAF4F1EA, Ui.regular(), Paint.Align.LEFT);
+        alarm(c, W * .95f, H * .8f, H * .045f, Paint.Align.RIGHT);
+    }
+
+    // ------------------------------------------------------------------ 17 moon
+    static final double SYNODIC = 29.530588853;
+    private static final long NEW_MOON_REF = 947182440000L; // 6 Jan 2000 18:14 UTC
+
+    static double moonAge(long ms) {
+        double a = ((ms - NEW_MOON_REF) / 86400000.0) % SYNODIC;
+        return a < 0 ? a + SYNODIC : a;
+    }
+
+    static String moonName(double age) {
+        String[] n = {"New moon", "Waxing crescent", "First quarter", "Waxing gibbous", "Full moon",
+                "Waning gibbous", "Last quarter", "Waning crescent"};
+        return n[(int) Math.floor((age / SYNODIC * 8 + .5)) % 8];
+    }
+
+    private void moon(Canvas c, Calendar now) {
+        float W = getWidth(), H = getHeight(), t = secs();
+        java.util.Random r = new java.util.Random(11);
+        p.setShader(null);
+        p.setStyle(Paint.Style.FILL);
+        for (int i = 0; i < 70; i++) {
+            float a = .25f + .5f * (float) Math.abs(Math.sin(t * .5 + i * 1.7));
+            p.setColor(((int) (a * 255) << 24) | 0xFFFFFF);
+            c.drawCircle(r.nextFloat() * W, r.nextFloat() * H, H * (.002f + .002f * r.nextFloat()), p);
+        }
+        double age = moonAge(System.currentTimeMillis()), f = age / SYNODIC;
+        float cx = W * .29f, cy = H * .5f, R = H * .31f;
+        // glow
+        p.setShader(new android.graphics.RadialGradient(cx, cy, R * 1.6f, 0x33E8E2CF, 0x00E8E2CF, android.graphics.Shader.TileMode.CLAMP));
+        c.drawCircle(cx, cy, R * 1.6f, p);
+        p.setShader(null);
+        p.setColor(0xFF1A1D24);
+        c.drawCircle(cx, cy, R, p);
+        // lit part: a half disc on the lit side plus an ellipse that adds (gibbous) or removes (crescent)
+        boolean waxing = f < .5;
+        double k = Math.cos(2 * Math.PI * f); // 1 new, -1 full
+        float ex = (float) Math.abs(k) * R;
+        c.save();
+        path.reset();
+        path.addCircle(cx, cy, R, android.graphics.Path.Direction.CW);
+        c.clipPath(path);
+        p.setColor(0xFFE9E3D0);
+        rf.set(cx - R, cy - R, cx + R, cy + R);
+        c.drawArc(rf, waxing ? -90 : 90, 180, true, p);
+        rf.set(cx - ex, cy - R, cx + ex, cy + R);
+        p.setColor(k > 0 ? 0xFF1A1D24 : 0xFFE9E3D0);
+        c.drawOval(rf, p);
+        // maria (darker patches), only where lit
+        p.setColor(0x22000000);
+        float[][] mare = {{-.3f, -.25f, .22f}, {.15f, -.35f, .16f}, {.25f, .05f, .2f}, {-.1f, .3f, .14f}, {-.4f, .15f, .1f}};
+        for (float[] m : mare) c.drawCircle(cx + m[0] * R, cy + m[1] * R, m[2] * R, p);
+        c.restore();
+        // text
+        float tx = W * .69f;
+        String tm = time(now);
+        bigTime(c, tm, tx, H * .3f, fit(tm, H * .28f, W * .5f, Ui.display(), -0.04f), Ui.INK);
+        text(c, dateLine(now), tx, H * .5f, H * .045f, Ui.DIM, Ui.regular(), Paint.Align.CENTER);
+        int pct = (int) Math.round((1 - k) / 2 * 100);
+        text(c, moonName(age) + " · " + pct + " %", tx, H * .62f, H * .048f, 0xFFE9E3D0, Ui.medium(), Paint.Align.CENTER);
+        double toFull = (SYNODIC / 2 - age + SYNODIC) % SYNODIC, toNew = SYNODIC - age;
+        String next = toFull < toNew
+                ? (toFull < 1 ? "Full moon tonight" : "Full moon in " + Math.round(toFull) + (Math.round(toFull) == 1 ? " day" : " days"))
+                : (toNew < 1 ? "New moon today" : "New moon in " + Math.round(toNew) + (Math.round(toNew) == 1 ? " day" : " days"));
+        text(c, next, tx, H * .71f, H * .04f, Ui.DIM, Ui.regular(), Paint.Align.CENTER);
+        alarm(c, tx, H * .86f, H * .045f, Paint.Align.CENTER);
+    }
+
+    // ------------------------------------------------------------------ 18 live weather
+    private void weatherFace(Canvas c, Calendar now) {
+        loadData();
+        float W = getWidth(), H = getHeight(), t = secs();
+        int cat = wxM != null ? wxM.optInt("cat", Weather.CLOUDY) : Weather.CLOUDY;
+        float[] dl = daylight(now);
+        float day = dl[0];
+        boolean wet = cat >= Weather.DRIZZLE && cat != Weather.SNOW;
+        int top = lerpColor(0xFF070B14, wet || cat >= Weather.CLOUDY ? 0xFF3E4A58 : 0xFF2F6FA8, day);
+        int bot = lerpColor(0xFF141A26, wet || cat >= Weather.CLOUDY ? 0xFF6B7684 : 0xFF86B8DE, day);
+        bot = lerpColor(bot, 0xFFD9895A, dl[1] * (cat <= Weather.PARTLY ? .6f : .25f));
+        p.setStyle(Paint.Style.FILL);
+        p.setShader(new android.graphics.LinearGradient(0, 0, 0, H, top, bot, android.graphics.Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, W, H, p);
+        p.setShader(null);
+        float sx = W * .8f, sy = H * .22f;
+        if (cat <= Weather.PARTLY) {
+            if (day > .3f) { // sun with turning rays
+                p.setColor(0x55FFD27A);
+                c.save();
+                c.rotate(t * 6, sx, sy);
+                for (int i = 0; i < 12; i++) {
+                    c.rotate(30, sx, sy);
+                    c.drawRect(sx - H * .006f, sy - H * .2f, sx + H * .006f, sy - H * .12f, p);
+                }
+                c.restore();
+                p.setColor(0xFFFFD27A);
+                c.drawCircle(sx, sy, H * .09f, p);
+            } else {
+                java.util.Random r = new java.util.Random(5);
+                for (int i = 0; i < 50; i++) {
+                    p.setColor(((int) ((.3f + .5f * Math.abs(Math.sin(t + i))) * 255) << 24) | 0xFFFFFF);
+                    c.drawCircle(r.nextFloat() * W, r.nextFloat() * H * .6f, H * .003f, p);
+                }
+                p.setColor(0xFFE9E3D0);
+                c.drawCircle(sx, sy, H * .07f, p);
+                p.setColor(top);
+                c.drawCircle(sx + H * .035f, sy - H * .015f, H * .065f, p);
+            }
+        }
+        if (cat >= Weather.PARTLY && cat != Weather.FOG) { // drifting clouds
+            int n = cat == Weather.PARTLY ? 3 : 6;
+            int cc = lerpColor(0xFF2A303A, cat >= Weather.OVERCAST ? 0xFFB8C0CA : 0xFFE8ECF0, day);
+            for (int i = 0; i < n; i++) {
+                float w = W * (.22f + .08f * (i % 3));
+                float x = ((t * W * (.006f + .003f * (i % 2)) + i * W * .37f) % (W + w * 2)) - w;
+                float y = H * (.12f + .09f * (i % 3));
+                p.setColor(cc & 0x00FFFFFF | ((cat >= Weather.OVERCAST ? 0xE0 : 0xC0) << 24));
+                c.drawCircle(x, y, w * .22f, p);
+                c.drawCircle(x + w * .25f, y - w * .1f, w * .28f, p);
+                c.drawCircle(x + w * .55f, y, w * .22f, p);
+                rf.set(x, y, x + w * .55f, y + w * .2f);
+                c.drawRect(rf, p);
+            }
+        }
+        if (cat == Weather.FOG) {
+            for (int i = 0; i < 6; i++) {
+                float y = H * (.2f + i * .13f), x = (float) Math.sin(t * .2 + i) * W * .1f;
+                p.setColor(0x30E8ECF0);
+                rf.set(x - W * .1f, y, x + W * 1.1f, y + H * .07f);
+                c.drawRoundRect(rf, H * .035f, H * .035f, p);
+            }
+        }
+        if (wet || cat == Weather.SNOW) { // rain or snow
+            boolean snow = cat == Weather.SNOW || cat == Weather.SLEET;
+            int n = cat == Weather.DRIZZLE ? 40 : cat == Weather.HEAVY_RAIN || cat == Weather.STORM ? 130 : 80;
+            java.util.Random r = new java.util.Random(9);
+            p.setStrokeWidth(H * .004f);
+            for (int i = 0; i < n; i++) {
+                float x0 = r.nextFloat() * W, sp = H * (snow ? .06f + .04f * r.nextFloat() : .9f + .5f * r.nextFloat());
+                float y = (r.nextFloat() * H + t * sp) % (H * 1.1f) - H * .05f;
+                if (snow) {
+                    p.setColor(0xCCFFFFFF);
+                    c.drawCircle(x0 + (float) Math.sin(t + i) * H * .02f, y, H * .006f, p);
+                } else {
+                    p.setColor(0x88C8DCEC);
+                    c.drawLine(x0 - y * .08f, y, x0 - y * .08f - H * .012f, y + H * .045f, p);
+                }
+            }
+        }
+        if (cat == Weather.STORM && (t % 7f) < .15f) { // lightning flash
+            p.setColor(0x66FFFFFF);
+            c.drawRect(0, 0, W, H, p);
+        }
+        // bura: leaves flying from the north-east
+        if (seaM != null && "Bura".equals(seaM.optString("name")) && seaM.optDouble("wind") >= 20) {
+            java.util.Random r = new java.util.Random(4);
+            int n = (int) Math.min(18, seaM.optDouble("wind") / 3);
+            for (int i = 0; i < n; i++) {
+                float sp = W * (.25f + .2f * r.nextFloat());
+                float x = W - ((t * sp + r.nextFloat() * W * 2) % (W * 1.3f));
+                float y = (r.nextFloat() * H + (W - x) * .35f) % H;
+                c.save();
+                c.rotate(t * 200 + i * 40, x, y);
+                p.setColor(i % 2 == 0 ? 0xCCB8862E : 0xCC7A9A3A);
+                rf.set(x - H * .018f, y - H * .008f, x + H * .018f, y + H * .008f);
+                c.drawOval(rf, p);
+                c.restore();
+            }
+        }
+        // text
+        p.setShadowLayer(H * .015f, 0, 0, 0x88000000);
+        String tx = tempText();
+        if (tx != null) bigTime(c, tx, W * .27f, H * .48f, H * .34f, 0xFFF4F1EA);
+        String desc = wxM != null ? wxM.optString("desc") : "";
+        if (wxM != null && wxM.has("hi"))
+            desc += "  ·  " + Math.round(wxM.optDouble("lo")) + "° / " + Math.round(wxM.optDouble("hi")) + "°";
+        text(c, desc, W * .27f, H * .72f, H * .045f, 0xEEF4F1EA, Ui.medium(), Paint.Align.CENTER);
+        String tm = time(now);
+        bigTime(c, tm, W * .72f, H * .58f, fit(tm, H * .26f, W * .42f, Ui.display(), -0.04f), 0xFFF4F1EA);
+        text(c, dateLine(now), W * .72f, H * .76f, H * .04f, 0xCCF4F1EA, Ui.regular(), Paint.Align.CENTER);
+        p.clearShadowLayer();
+        alarm(c, W / 2, H * .91f, H * .045f, Paint.Align.CENTER);
+    }
+
+    // ------------------------------------------------------------------ 19 nixie tubes
+    private void nixie(Canvas c, Calendar now) {
+        float W = getWidth(), H = getHeight(), t = secs();
+        String d = two(now.get(Calendar.HOUR_OF_DAY)) + two(now.get(Calendar.MINUTE));
+        float tw = W * .17f, th = H * .56f, gap = W * .025f, colon = W * .06f;
+        float total = 4 * tw + 2 * gap + colon, x = (W - total) / 2, y = H * .16f;
+        float flicker = .93f + .07f * (float) Math.sin(t * 37) * (float) Math.sin(t * 13);
+        for (int i = 0; i < 4; i++) {
+            // glass tube
+            rf.set(x, y, x + tw, y + th);
+            p.setShader(new android.graphics.LinearGradient(x, 0, x + tw, 0,
+                    new int[]{0xFF15110E, 0xFF231B15, 0xFF15110E}, null, android.graphics.Shader.TileMode.CLAMP));
+            p.setStyle(Paint.Style.FILL);
+            c.drawRoundRect(rf, tw * .45f, tw * .45f, p);
+            p.setShader(null);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(H * .004f);
+            p.setColor(0xFF3A3028);
+            c.drawRoundRect(rf, tw * .45f, tw * .45f, p);
+            // mesh
+            p.setStrokeWidth(1);
+            p.setColor(0x1AFFB070);
+            for (float gx = x + tw * .12f; gx < x + tw * .9f; gx += tw * .08f) c.drawLine(gx, y + th * .1f, gx, y + th * .9f, p);
+            for (float gy = y + th * .1f; gy < y + th * .9f; gy += tw * .08f) c.drawLine(x + tw * .1f, gy, x + tw * .9f, gy, p);
+            p.setStyle(Paint.Style.FILL);
+            // ghosts of the unlit cathodes
+            float cx = x + tw / 2, cy = y + th / 2, ts = th * .72f;
+            for (String g : new String[]{"8", "0", "3"}) text(c, g, cx, cy, ts, 0x14FF9A3C, Ui.regular(), Paint.Align.CENTER);
+            // the lit digit with its glow
+            String dg = String.valueOf(d.charAt(i));
+            int glow = (int) (0xFF * flicker);
+            p.setShadowLayer(H * .05f, 0, 0, (glow << 24) | 0xFF6A10);
+            text(c, dg, cx, cy, ts, 0xFFFF8A2A, Ui.regular(), Paint.Align.CENTER);
+            p.setShadowLayer(H * .015f, 0, 0, 0xFFFFB060);
+            text(c, dg, cx, cy, ts, 0xFFFFC27A, Ui.regular(), Paint.Align.CENTER);
+            p.clearShadowLayer();
+            x += tw + (i == 1 ? colon : i == 3 ? 0 : gap);
+            if (i == 1) { // neon dots, blinking each second
+                boolean on = now.get(Calendar.SECOND) % 2 == 0;
+                p.setColor(on ? 0xFFFF8A2A : 0x33FF8A2A);
+                if (on) p.setShadowLayer(H * .02f, 0, 0, 0xFFFF6A10);
+                c.drawCircle(x - colon / 2, y + th * .38f, H * .014f, p);
+                c.drawCircle(x - colon / 2, y + th * .62f, H * .014f, p);
+                p.clearShadowLayer();
+            }
+        }
+        text(c, dateLine(now), W / 2, H * .82f, H * .045f, 0xAAFF9A50, Ui.regular(), Paint.Align.CENTER);
+        alarm(c, W / 2, H * .92f, H * .042f, Paint.Align.CENTER);
+    }
+
+    // ------------------------------------------------------------------ 20 typewriter
+    private int typedMinute = -1;
+    private long typedStart;
+    private static final long TYPE_MS = 85;
+
+    private void typewriter(Canvas c, Calendar now) {
+        loadData();
+        float W = getWidth(), H = getHeight();
+        int minute = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE);
+        if (minute != typedMinute) {
+            typedMinute = minute;
+            typedStart = SystemClock.uptimeMillis();
+        }
+        // paper
+        p.setShader(new android.graphics.LinearGradient(0, 0, 0, H, 0xFFEAE2CE, 0xFFD9CFB6, android.graphics.Shader.TileMode.CLAMP));
+        p.setStyle(Paint.Style.FILL);
+        c.drawRect(0, 0, W, H, p);
+        p.setShader(null);
+        p.setColor(0x14806040);
+        java.util.Random fib = new java.util.Random(2);
+        for (int i = 0; i < 120; i++) {
+            float fx = fib.nextFloat() * W, fy = fib.nextFloat() * H;
+            c.drawRect(fx, fy, fx + H * .004f, fy + H * .004f, p);
+        }
+        p.setColor(0x10804020);
+        c.drawLine(W * .08f, 0, W * .08f, H, p);
+
+        String tx = tempText();
+        String[] lines = {
+                "It's " + time(now) + ".",
+                new SimpleDateFormat("EEEE, d MMMM yyyy", CS).format(now.getTime()),
+                (tx != null && wxM != null ? tx + ", " + wxM.optString("desc") + " in " + wxM.optString("place") + "." : ""),
+                alarmTime != null ? "Alarm at " + alarmTime + (alarmLeft != null ? " (" + alarmLeft + ")" : "") + "." : ""};
+        float[] sizes = {H * .15f, H * .055f, H * .05f, H * .05f};
+        float[] ys = {H * .3f, H * .5f, H * .62f, H * .74f};
+        android.graphics.Typeface mono = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
+        int typed = (int) ((SystemClock.uptimeMillis() - typedStart) / TYPE_MS);
+        if (frameMs != 50) typed = 9999; // previews: already typed
+        int done = 0;
+        float caretX = W * .12f, caretY = ys[0];
+        float caretS = sizes[0];
+        for (int li = 0; li < lines.length; li++) {
+            String s = lines[li];
+            if (s.length() == 0) continue;
+            p.setTypeface(mono);
+            p.setTextSize(sizes[li]);
+            float cw = p.measureText("M");
+            if (W * .12f + cw * s.length() > W * .94f) {
+                sizes[li] *= (W * .82f) / (cw * s.length());
+                p.setTextSize(sizes[li]);
+                cw = p.measureText("M");
+            }
+            float x = W * .12f;
+            for (int k = 0; k < s.length() && done < typed; k++, done++) {
+                java.util.Random jr = new java.util.Random(li * 131 + k * 7 + typedMinute);
+                int ink = 0xFF000000 | Ui.mix(0x2A2622, 0x5A524A, jr.nextFloat() * .6f);
+                text(c, String.valueOf(s.charAt(k)), x + cw / 2, ys[li] + (jr.nextFloat() - .5f) * sizes[li] * .05f,
+                        sizes[li], ink, mono, Paint.Align.CENTER);
+                x += cw;
+                caretX = x;
+                caretY = ys[li];
+                caretS = sizes[li];
+            }
+            if (done >= typed) break;
+        }
+        int total = 0;
+        for (String s : lines) total += s.length();
+        if (done < total && typed < total) postInvalidateDelayed(TYPE_MS);
+        // caret
+        if ((SystemClock.uptimeMillis() / 500) % 2 == 0 || typed < total) {
+            p.setColor(0xCC2A2622);
+            c.drawRect(caretX + caretS * .05f, caretY - caretS * .4f, caretX + caretS * .12f, caretY + caretS * .4f, p);
+        }
+    }
+
+    // ------------------------------------------------------------------ 21 agenda (readable across the room)
+    private void agenda(Canvas c, Calendar now) {
+        loadData();
+        float W = getWidth(), H = getHeight();
+        String tm = time(now);
+        bigTime(c, tm, W * .2f, H * .17f, fit(tm, H * .24f, W * .36f, Ui.display(), -0.04f), Ui.INK);
+        String tx = tempText();
+        text(c, dateLine(now), W * .43f, H * .12f, H * .05f, Ui.DIM, Ui.medium(), Paint.Align.LEFT);
+        String sub = (tx != null && wxM != null ? tx + "  " + wxM.optString("desc") : "");
+        text(c, sub, W * .43f, H * .22f, H * .045f, Ui.DIM, Ui.regular(), Paint.Align.LEFT);
+        p.setColor(Ui.LINE);
+        c.drawRect(W * .05f, H * .32f, W * .95f, H * .32f + Math.max(1, H * .003f), p);
+        column(c, "TODAY", agendaToday, W * .05f, W * .44f, H, true);
+        column(c, "TOMORROW", agendaTomorrow, W * .53f, W * .42f, H, false);
+        alarm(c, W * .95f, H * .93f, H * .042f, Paint.Align.RIGHT);
+    }
+
+    private void column(Canvas c, String title, java.util.List<String> items, float x, float w, float H, boolean today) {
+        text(c, title, x, H * .40f, H * .04f, today ? Ui.AMBER : Ui.TEAL, Ui.medium(), Paint.Align.LEFT);
+        if (items.isEmpty()) {
+            text(c, "Nothing planned", x, H * .5f, H * .055f, Ui.FAINT, Ui.regular(), Paint.Align.LEFT);
+            return;
+        }
+        float y = H * .5f;
+        for (int i = 0; i < items.size() && i < 4; i++) {
+            String s = items.get(i);
+            if (i == 3 && items.size() > 4) s = "+ " + (items.size() - 3) + " more";
+            float size = fit(s, H * .058f, w, Ui.regular(), 0);
+            text(c, s, x, y, size, i == 0 && today ? Ui.INK : Ui.SOFT, Ui.regular(), Paint.Align.LEFT);
+            y += H * .1f;
+        }
     }
 }

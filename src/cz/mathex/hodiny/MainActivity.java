@@ -808,6 +808,11 @@ public class MainActivity extends Activity {
         updateMedia();
     }
 
+    /** Events for the Agenda standby face. */
+    void updateAgenda() {
+        if (sbFace != null && pages != null) sbFace.setAgenda(pages.eventsFor(0), pages.eventsFor(1));
+    }
+
     /** Today's calendar from the live home screen (empty when it isn't running). */
     static java.util.List<String> todayEvents() {
         MainActivity a = current != null ? current.get() : null;
@@ -979,6 +984,7 @@ public class MainActivity extends Activity {
 
     void calendarChanged() {
         loadToday(true);
+        updateAgenda();
     }
 
     void remoteRefresh() {
@@ -1039,6 +1045,8 @@ public class MainActivity extends Activity {
                 // short tap = wake, hold = quick menu
                 swallowTouch = true;
                 longFired = false;
+                swipeX = e.getRawX();
+                swipeY = e.getRawY();
                 downOnArt = inside(sbArtBox, e) || inside(sbTitle, e);
                 h.postDelayed(longPress, downOnArt ? 800 : 550);
             }
@@ -1046,10 +1054,14 @@ public class MainActivity extends Activity {
         }
         if (swallowTouch) {
             int a = e.getActionMasked();
+            float dx = e.getRawX() - swipeX, dy = e.getRawY() - swipeY;
+            if (a == MotionEvent.ACTION_MOVE && Math.hypot(dx, dy) > px(.04f)) h.removeCallbacks(longPress);
             if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
                 h.removeCallbacks(longPress);
                 swallowTouch = false;
-                if (!longFired && a == MotionEvent.ACTION_UP) wakeUp(StandbyFace.POKE_TOUCH);
+                boolean swipe = Math.abs(dx) > px(.2f) && Math.abs(dx) > Math.abs(dy) * 1.5f;
+                if (swipe && !longFired && a == MotionEvent.ACTION_UP) nextFace(dx < 0 ? 1 : -1); // standby stays
+                else if (!longFired && a == MotionEvent.ACTION_UP) wakeUp(StandbyFace.POKE_TOUCH);
             }
             return true;
         }
@@ -1072,6 +1084,7 @@ public class MainActivity extends Activity {
                 sbSmallClock.setText(t);
                 sbSmallDate.setText(d.replace(" · ", " "));
                 updateAlarm(); // countdown to the alarm
+                updateAgenda();
                 if (mc != null) updateMedia(); // sleep timer minutes
                 if (standbyOn) {
                     styleStandby();
@@ -1928,13 +1941,17 @@ public class MainActivity extends Activity {
     }
 
     /** Next face from the favourites (or from all); switches automatic rotation off. */
+    private float swipeX, swipeY;
+
     private void nextFace() {
-        int[] pool = StandbyFace.pool(this);
-        int cur = sbFace.getStyle(), idx = 0;
-        for (int i = 0; i < pool.length; i++) if (pool[i] == cur) idx = (i + 1) % pool.length;
-        int next = pool[idx];
-        Prefs.get(this).edit().putInt("standby_style", next).putInt("standby_rotate", 0).apply();
+        nextFace(1);
+    }
+
+    private void nextFace(int dir) {
+        if (StandbyFace.pool(this).length < 2) return;
+        int next = StandbyFace.step(this, dir);
         sbFace.setStyle(next);
+        updateAgenda();
         updateSbWeather();
         android.widget.Toast.makeText(this, StandbyFace.NAMES[next], android.widget.Toast.LENGTH_SHORT).show();
     }

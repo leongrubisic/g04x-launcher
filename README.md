@@ -21,7 +21,7 @@ This version is in English with Croatian defaults (Makarska weather, DHMZ, Croat
 - **Sea and wind**: waves, sea temperature and wind by its Adriatic name (bura, jugo, maestral…); strong gusts show on standby.
 
 **Standby**
-- Starts after the idle time you choose. 7 faces: Classic, Hands, Flip, Sun, Lava, Water, Planets; weather top-left.
+- Starts after the idle time you choose. Faces: Classic, Hands, Flip, Sun, Lava, Water, Sea (Biokovo, live waves), Moon (real phase), Weather (animated), Nixie, Typewriter, Agenda. Choose up to 3 and swipe between them.
 - Night dimming 30 s after standby starts in a dark room; the first tap only brightens.
 - **Sunrise**: before each alarm the screen slowly turns warm and bright (10–30 min, Settings → Alarm).
 - Auto brightness from the light sensor; wave a hand to wake; burn-in shift every minute.
