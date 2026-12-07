@@ -1,4 +1,5 @@
 name: release
+run-name: ${{ github.event_name == 'push' && github.event.head_commit.message || 'Hodiny (manual build)' }}
 
 # Changing versionName in AndroidManifest.xml on main → signed APK in GitHub Releases (tag v<version>).
 # The clock downloads it via ⚙ Settings → System → Check for updates. If the release already exists, nothing happens.

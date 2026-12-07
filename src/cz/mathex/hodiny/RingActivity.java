@@ -13,7 +13,7 @@ import java.util.Calendar;
 
 /**
  * Screen of a ringing alarm – controls only. The sound is played by RingService (even if this screen
- * didn't open). Any button on the clock = snooze.
+ * didn't open). Tap anywhere or any button on the clock = snooze, hold the screen = stop.
  */
 public class RingActivity extends Activity {
     private int alarmId;
@@ -78,43 +78,51 @@ public class RingActivity extends Activity {
             o.start();
         }
 
-        LinearLayout buttons = Ui.box(this, false);
-        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, Ui.px(this, .246f));
-        bl.topMargin = Ui.px(this, .046f);
-        root.addView(buttons, bl);
-
-        LinearLayout snoozeB = Ui.box(this, true);
-        snoozeB.setGravity(Gravity.CENTER);
-        snoozeB.setBackground(Ui.tile(this, Ui.TILE, .058f));
-        TextView st = Ui.text(this, "Snooze", .054f, Ui.INK);
-        st.setTypeface(Ui.medium());
-        st.setGravity(Gravity.CENTER);
-        snoozeB.addView(st, new LinearLayout.LayoutParams(-2, -2));
-        snoozeB.addView(Ui.text(this, "for " + Alarms.SNOOZE_MIN + " minutes", .031f, Ui.DIM), Ui.top(this, .01f));
-        snoozeB.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                snooze();
-            }
-        });
-        buttons.addView(snoozeB, Ui.lp(0, -1, 1f));
-
-        TextView stop = Ui.text(this, "Stop", .0625f, Ui.ON_AMBER);
-        stop.setTypeface(Ui.medium());
-        stop.setGravity(Gravity.CENTER);
-        stop.setBackground(Ui.tile(this, Ui.AMBER, .058f));
-        stop.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
+        // the whole screen is the snooze button; holding it stops the alarm
+        TextView hint = Ui.text(this, "Tap anywhere to snooze " + Alarms.SNOOZE_MIN + " min  ·  hold to stop", .05f, Ui.SOFT);
+        hint.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(-1, -2);
+        hl.topMargin = Ui.px(this, .03f);
+        root.addView(hint, hl);
+        final View bar = new View(this);
+        bar.setBackgroundColor(Ui.AMBER);
+        bar.setPivotX(0);
+        bar.setScaleX(0);
+        LinearLayout.LayoutParams barl = new LinearLayout.LayoutParams(-1, Ui.px(this, .02f));
+        barl.topMargin = Ui.px(this, .03f);
+        root.addView(bar, barl);
+        final long holdMs = 1200;
+        final Runnable stopNow = new Runnable() {
+            public void run() {
+                held = true;
                 dismiss();
             }
+        };
+        root.setOnTouchListener(new View.OnTouchListener() {
+            public boolean onTouch(View v, android.view.MotionEvent e) {
+                switch (e.getActionMasked()) {
+                    case android.view.MotionEvent.ACTION_DOWN:
+                        held = false;
+                        h.postDelayed(stopNow, holdMs);
+                        bar.animate().scaleX(1f).setDuration(holdMs).start();
+                        return true;
+                    case android.view.MotionEvent.ACTION_UP:
+                    case android.view.MotionEvent.ACTION_CANCEL:
+                        h.removeCallbacks(stopNow);
+                        bar.animate().cancel();
+                        bar.setScaleX(0);
+                        if (!held && e.getActionMasked() == android.view.MotionEvent.ACTION_UP) snooze();
+                        return true;
+                }
+                return true;
+            }
         });
-        LinearLayout.LayoutParams sl = Ui.lp(0, -1, 1.4f);
-        sl.leftMargin = Ui.px(this, .033f);
-        buttons.addView(stop, sl);
 
         setContentView(root);
     }
 
     private final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean held;
 
     private ClapDetector clap;
 
