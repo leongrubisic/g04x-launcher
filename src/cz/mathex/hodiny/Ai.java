@@ -65,7 +65,7 @@ final class Ai {
             JSONObject body = new JSONObject()
                     .put("model", model)
                     .put("temperature", 0.5)
-                    .put("max_completion_tokens", 600)
+                    .put("max_completion_tokens", 1000)
                     .put("messages", new JSONArray()
                             .put(new JSONObject().put("role", "system").put("content", context(c)))
                             .put(new JSONObject().put("role", "user").put("content", question)));

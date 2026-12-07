@@ -145,8 +145,7 @@ final class CloudVoice {
                     + "{\"action\":\"sea\"}  (sea, waves, wind, bura)\n"
                     + "{\"action\":\"morning\"}  (good morning, daily summary)\n"
                     + "{\"action\":\"thanks\"}\n"
-                    + "{\"action\":\"answer\",\"text\":\"...\"}  for any other question or chat: the answer itself, 1-3 short spoken "
-                    + "sentences, plain text.\n"
+                    + "{\"action\":\"question\"}  for any other question, request or chat (it gets answered separately).\n"
                     + "If the speech is empty or meaningless noise: {\"action\":\"none\"}.";
 
     static Result interpret(Context c, String said) {
@@ -154,11 +153,11 @@ final class CloudVoice {
         try {
             String sys = "You control a bedside clock in " + Prefs.weatherName(c) + ", Croatia. Now: "
                     + new SimpleDateFormat("EEEE d MMMM yyyy, H:mm", Locale.ENGLISH).format(new Date()) + ".\n" + ACTIONS;
-            String reply = Ai.chat(c, sys, said, 300);
+            String reply = Ai.chat(c, sys, said, 1000);
             if (reply == null) return null;
             int a = reply.indexOf('{'), b = reply.lastIndexOf('}');
-            if (a < 0 || b <= a) { // the model just talked – treat it as the answer
-                r.answer = Ai.clean(reply);
+            if (a < 0 || b <= a) { // no JSON: treat it as a question
+                r.answer = Ai.ask(c, said);
                 return r;
             }
             JSONObject o = new JSONObject(reply.substring(a, b + 1));
@@ -208,16 +207,18 @@ final class CloudVoice {
                 case "sea": cmd.type = VoiceCommands.Type.SEA; break;
                 case "morning": cmd.type = VoiceCommands.Type.MORNING; break;
                 case "thanks": cmd.type = VoiceCommands.Type.THANKS; break;
+                case "question":
                 case "answer":
-                    r.answer = Ai.clean(o.optString("text"));
+                    r.answer = Ai.ask(c, said); // a proper answer with the full question context
                     return r;
                 default:
                     return r; // none: nothing to do
             }
             r.command = cmd;
             return r;
-        } catch (Exception e) {
-            return null;
+        } catch (Exception e) { // broken JSON: answer it as a question rather than doing nothing
+            r.answer = Ai.ask(c, said);
+            return r;
         }
     }
 
