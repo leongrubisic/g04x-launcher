@@ -17,6 +17,16 @@ public class AlarmReceiver extends BroadcastReceiver {
             return;
         }
         if ("cz.mathex.hodiny.SUNRISE".equals(i.getAction())) return; // light removed
+        if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction())) {
+            Alarms.schedule(c);
+            // after an update Android leaves you in the app switcher: open the home screen again
+            // (allowed from the background because Hodiny may draw over other apps)
+            try {
+                c.startActivity(new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (Exception ignored) {
+            }
+            return;
+        }
         if (!"cz.mathex.hodiny.FIRE".equals(i.getAction())) {
             Alarms.schedule(c);
             return;
