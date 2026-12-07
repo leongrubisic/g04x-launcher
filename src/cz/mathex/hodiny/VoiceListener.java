@@ -290,7 +290,16 @@ final class VoiceListener {
                     boolean kwHit = false, done = false;
                     String heard = "";
                     if (wk != null) {
-                        kwHit = wk.feed(buf, n, wakeGain);
+                        try {
+                            kwHit = wk.feed(buf, n, wakeGain);
+                        } catch (Throwable t) { // keyword spotter broke: carry on without it
+                            android.util.Log.e("Hodiny", "keyword spotter failed", t);
+                            Wake.lastError = "failed while listening: " + t;
+                            logWake("keyword spotter error: " + t);
+                            wk = null;
+                            state = "error: keyword spotter failed (" + t.getMessage() + ") – restart voice";
+                            break;
+                        }
                         if (kwHit) {
                             heard = wake;
                             heardWake = wake;
@@ -438,6 +447,8 @@ final class VoiceListener {
             }
         } catch (Throwable t) {
             state = "error: " + t;
+            android.util.Log.e("Hodiny", "voice loop crashed", t);
+            logWake("voice error: " + t);
         } finally {
             if (state.startsWith("listening") || state.startsWith("heard")) state = "stopped";
             if (rec != null) {
