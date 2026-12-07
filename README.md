@@ -6,7 +6,7 @@ bedside clock: alarms, weather, calendars, radio, music controls, an offline voi
 Fork of [mathexresources/g04x-launcher](https://github.com/mathexresources/g04x-launcher) ("Hodiny", Czech).
 This version is in English with Croatian defaults (Makarska weather, DHMZ, Croatian holidays and radio).
 
-> ⚠️ Vibe-coded with an AI assistant (Claude) and tested on one device. Read the code before you trust it with your morning alarm.
+> ⚠️ Vibe-coded with an AI assistant (Claude) and tested on two devices. Read the code before you trust it with your morning alarm.
 
 **New to the clock? → [docs/INSTALL.md](docs/INSTALL.md)**: backup, unlock, flash LineageOS and install Hodiny from a Windows PC.
 
