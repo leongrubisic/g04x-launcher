@@ -232,6 +232,8 @@ final class RemoteServer {
         while (b.size() < 16 * 1024) {
             int ch = in.read();
             if (ch < 0) return null;
+            // a browser trying HTTPS first (TLS handshake starts with 0x16): close at once so it falls back to http
+            if (b.size() == 0 && ch == 0x16) return null;
             b.write(ch);
             prev3 = ((prev3 << 8) | ch) & 0xFFFFFFFF;
             if (prev3 == 0x0D0A0D0A) return new String(b.toByteArray(), "UTF-8");
