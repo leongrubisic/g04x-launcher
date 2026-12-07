@@ -221,9 +221,34 @@ final class VoiceListener {
             boolean command = false;
             long cmdStart = 0, lastHeard = 0;
             String lastPartial = "";
+            long micStart = System.currentTimeMillis();
+            int micMax = 0;
+            boolean micChecked = false;
             while (running) {
                 int n = rec.read(buf, 0, BLOCK);
                 if (n <= 0) continue;
+                if (!micChecked) { // some devices give pure silence in voice-recognition mode → plain mic
+                    for (int i = 0; i < n; i++) micMax = Math.max(micMax, Math.abs(buf[i]));
+                    if (System.currentTimeMillis() - micStart > 3000) {
+                        micChecked = true;
+                        if (micMax < 8 && !Prefs.get(ctx).getBoolean("mic_raw", false)) {
+                            Prefs.get(ctx).edit().putBoolean("mic_raw", true).apply();
+                            logWake("microphone gave only silence in voice-recognition mode – switched to plain mic");
+                            try {
+                                rec.stop();
+                            } catch (Exception ignored) {
+                            }
+                            rec.release();
+                            rec = openMic(ctx, BLOCK * 16);
+                            if (rec == null) {
+                                state = "error: microphone busy or unavailable";
+                                return;
+                            }
+                            rec.startRecording();
+                            continue;
+                        }
+                    }
+                }
                 if (clap != null) clap.feed(buf, n);
                 int pk = 0;
                 for (int i = 0; i < n; i++) pk = Math.max(pk, Math.abs(buf[i]));
