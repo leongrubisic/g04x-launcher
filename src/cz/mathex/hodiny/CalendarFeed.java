@@ -236,9 +236,40 @@ final class CalendarFeed {
     // ------------------------------------------------------------------ values
     private static TimeZone tzOf(String params) {
         for (String p : params.split(";")) {
-            if (p.startsWith("TZID=")) return TimeZone.getTimeZone(p.substring(5).replace("\"", ""));
+            if (p.startsWith("TZID=")) return zone(p.substring(5).replace("\"", "").trim());
         }
         return null;
+    }
+
+    /** Windows / Outlook zone names → IANA (Outlook and Exchange calendars use these). */
+    private static final String[][] WINDOWS = {
+            {"Central Europe Standard Time", "Europe/Budapest"}, {"Central European Standard Time", "Europe/Warsaw"},
+            {"W. Europe Standard Time", "Europe/Berlin"}, {"Romance Standard Time", "Europe/Paris"},
+            {"GMT Standard Time", "Europe/London"}, {"Greenwich Standard Time", "Atlantic/Reykjavik"},
+            {"E. Europe Standard Time", "Europe/Chisinau"}, {"FLE Standard Time", "Europe/Kiev"},
+            {"GTB Standard Time", "Europe/Bucharest"}, {"Russian Standard Time", "Europe/Moscow"},
+            {"Turkey Standard Time", "Europe/Istanbul"}, {"UTC", "UTC"}, {"Coordinated Universal Time", "UTC"},
+            {"Eastern Standard Time", "America/New_York"}, {"Central Standard Time", "America/Chicago"},
+            {"Mountain Standard Time", "America/Denver"}, {"Pacific Standard Time", "America/Los_Angeles"},
+            {"China Standard Time", "Asia/Shanghai"}, {"Tokyo Standard Time", "Asia/Tokyo"},
+            {"India Standard Time", "Asia/Kolkata"}, {"AUS Eastern Standard Time", "Australia/Sydney"},
+    };
+
+    /** A zone for a TZID. Unknown names fall back to the clock's own zone, never to UTC (that put events 1 h off). */
+    static TimeZone zone(String id) {
+        if (id.startsWith("/")) id = id.replaceFirst("^/[^/]+/[^/]+/", ""); // "/mozilla.org/20050126_1/Europe/Zagreb"
+        for (String known : TimeZone.getAvailableIDs()) if (known.equals(id)) return TimeZone.getTimeZone(id);
+        for (String[] w : WINDOWS) if (w[0].equalsIgnoreCase(id)) return TimeZone.getTimeZone(w[1]);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?:UTC|GMT)\\s*([+-])(\\d{1,2}):?(\\d{2})?").matcher(id);
+        if (m.find()) { // "(UTC+01:00) Amsterdam, Berlin, …": the local zone if it has that standard offset
+            int off = (m.group(1).equals("-") ? -1 : 1)
+                    * (Integer.parseInt(m.group(2)) * 3600000 + (m.group(3) != null ? Integer.parseInt(m.group(3)) * 60000 : 0));
+            if (TimeZone.getDefault().getRawOffset() == off) return TimeZone.getDefault();
+            String[] ids = TimeZone.getAvailableIDs(off);
+            for (String x : ids) if (x.startsWith("Europe/")) return TimeZone.getTimeZone(x);
+            if (ids.length > 0) return TimeZone.getTimeZone(ids[0]);
+        }
+        return TimeZone.getDefault();
     }
 
     /** 20261205, 20261205T093000, 20261205T093000Z, with optional TZID param. */

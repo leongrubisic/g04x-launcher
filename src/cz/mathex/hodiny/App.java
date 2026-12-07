@@ -47,6 +47,11 @@ public class App extends Application {
                 else System.exit(2);
             }
         });
+        // after an update: drop the parsed calendar cache so fixes in the iCal parser apply at once
+        String ver = Updater.currentVersion(this);
+        if (!ver.equals(Prefs.get(this).getString("cache_version", ""))) {
+            Prefs.get(this).edit().remove("cal_cache").remove("cal_ts").putString("cache_version", ver).apply();
+        }
         scheduleChecks(this);
         Alarms.schedule(this);
         RemoteServer.sync(this); // web control panel on port 8080
