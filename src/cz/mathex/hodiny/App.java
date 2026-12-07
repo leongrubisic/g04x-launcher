@@ -50,6 +50,14 @@ public class App extends Application {
         scheduleChecks(this);
         Alarms.schedule(this);
         RemoteServer.sync(this); // web control panel on port 8080
+        MemoryGuard.start(this); // pauses the voice assistant when RAM runs low
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level == TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_MODERATE)
+            MemoryGuard.shed(level == TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_COMPLETE ? "critical" : "low");
     }
 
     /** Regular alarm check (survives even if the schedule got lost somewhere). */

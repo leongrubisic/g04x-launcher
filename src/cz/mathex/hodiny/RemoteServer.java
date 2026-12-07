@@ -459,6 +459,9 @@ final class RemoteServer {
         o.put("repo", Updater.repo(c));
         o.put("sleep", SleepTimer.minutesLeft());
         o.put("ai", Ai.enabled(c));
+        o.put("voiceState", VoiceListener.state);
+        o.put("voiceLog", new JSONArray(VoiceListener.wakeLog()));
+        o.put("memory", MemoryGuard.summary(c));
         String sea = Sea.line(c);
         o.put("sea", sea != null ? sea : "");
         String wind = Sea.strongText(c);

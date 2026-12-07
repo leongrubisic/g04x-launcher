@@ -388,7 +388,10 @@ public class SettingsActivity extends BaseActivity {
         heading("Colours");
         note("When music plays, the standby background takes the album cover colour.");
         toggle("Standby in the album cover colour", "art_color", true, null);
-        toggle("Weather on standby", "standby_weather", true, null);
+        toggle("Temperature on standby faces", "standby_weather", true, null);
+        heading("Waking up");
+        toggle("Wake with a hand wave", "wave_wake", false, null);
+        note("Uses the light/proximity sensor on top. Off by default – it also wakes when someone walks past.");
         heading("Dim to minimum at night");
         final int[] dims = {0, 30, 60, 300};
         int ds = 1;
@@ -834,7 +837,9 @@ public class SettingsActivity extends BaseActivity {
                         + "\nmic level: " + VoiceListener.level + (voiceTest != null ? "   (speak – a normal voice is 2000+)" : "")
                         + "\nlast heard (wake): " + (VoiceListener.heardWake.length() > 0 ? VoiceListener.heardWake : "–")
                         + "\nlast command: " + (VoiceListener.lastCommand.length() > 0 ? VoiceListener.lastCommand
-                        + "  →  " + VoiceCommands.parse(VoiceListener.lastCommand).type : "–"));
+                        + "  →  " + VoiceCommands.parse(VoiceListener.lastCommand).type : "–")
+                        + "\n\nrecently heard (newest first):\n" + (VoiceListener.wakeLog().isEmpty() ? "–"
+                        : android.text.TextUtils.join("\n", VoiceListener.wakeLog().subList(0, Math.min(6, VoiceListener.wakeLog().size())))));
             }
         });
         if (Voice.enabled(this) && VoiceModel.ready(this)) {
@@ -1074,6 +1079,12 @@ public class SettingsActivity extends BaseActivity {
             note("Backup: the panel's Backup section downloads all settings, alarms and radio favourites as one file, "
                     + "and restores them after a reinstall.");
         }
+
+        heading("Memory");
+        note(MemoryGuard.summary(this));
+        note("When free memory drops below " + MemoryGuard.LOW_MB + " MB, the voice assistant (the biggest part, ~80 MB) pauses "
+                + "and comes back by itself once there's room. Alarms, clock, radio and the panel keep running.");
+        for (String l : MemoryGuard.log()) note(l);
 
         heading("System");
         field("Update source (GitHub owner/repo)", Updater.repo(this), "e.g. leon/g04x-launcher",

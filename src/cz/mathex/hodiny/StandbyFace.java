@@ -211,7 +211,7 @@ public class StandbyFace extends View {
 
     /** Faces that show the weather inside (the corner card is then hidden). */
     boolean drawsWeather() {
-        return style == FLIP || style == SEA || style == WEATHER || style == TYPEWRITER || style == AGENDA;
+        return !hidden(style);
     }
 
     void setAlarm(String time, String left) {
@@ -374,17 +374,20 @@ public class StandbyFace extends View {
     private void classic(Canvas c, Calendar now) {
         float W = getWidth(), H = getHeight();
         String t = time(now);
-        float size = fit(t, H * .58f, W * .94f, Ui.display(), -0.045f);
-        text(c, dateLine(now), W / 2, H * .15f, H * .046f, Ui.DIM, Ui.regular(), Paint.Align.CENTER);
+        loadData();
+        boolean wx = tempText() != null;
+        float size = fit(t, H * (wx ? .5f : .58f), W * .94f, Ui.display(), -0.045f);
+        text(c, dateLine(now), W / 2, H * (wx ? .08f : .15f), H * .046f, Ui.DIM, Ui.regular(), Paint.Align.CENTER);
+        if (wx) tempBadge(c, W / 2, H * .19f, H * .1f, Paint.Align.CENTER, Ui.SOFT);
         p.setTypeface(Ui.display());
         p.setTextSize(size);
         p.setColor(Ui.INK);
         p.setTextAlign(Paint.Align.CENTER);
         p.setLetterSpacing(-0.045f);
         Paint.FontMetrics fm = p.getFontMetrics();
-        c.drawText(t, W / 2, H * .5f - (fm.ascent + fm.descent) / 2, p);
+        c.drawText(t, W / 2, H * (wx ? .55f : .5f) - (fm.ascent + fm.descent) / 2, p);
         p.setLetterSpacing(0);
-        alarm(c, W / 2, H * .86f, H * .05f, Paint.Align.CENTER);
+        alarm(c, W / 2, H * (wx ? .9f : .86f), H * .05f, Paint.Align.CENTER);
     }
 
     // ------------------------------------------------------------------ 1 hands
@@ -429,6 +432,7 @@ public class StandbyFace extends View {
         float colW = W - x - W * .04f;
         String day = new SimpleDateFormat("EEEE", CS).format(now.getTime());
         String date = new SimpleDateFormat("MMMM d", CS).format(now.getTime());
+        tempBadge(c, x, H * .14f, Math.min(H * .1f, colW / 3.2f), Paint.Align.LEFT, Ui.SOFT);
         text(c, day, x, H * .30f, fit(day, H * .1f, colW, Ui.medium(), 0), Ui.INK, Ui.medium(), Paint.Align.LEFT);
         text(c, date, x, H * .42f, fit(date, H * .06f, colW, Ui.regular(), 0), Ui.DIM, Ui.regular(), Paint.Align.LEFT);
         String t = time(now);
@@ -456,14 +460,15 @@ public class StandbyFace extends View {
         }
         float prog = Math.min(1f, (SystemClock.uptimeMillis() - flipStart) / (float) FLIP_MS);
 
-        boolean wx = wxText != null;
-        float ch = H * (wx ? .40f : .48f), cw = ch * .68f, gap = H * .035f, colon = H * .15f;
+        loadData();
+        boolean wx = tempText() != null;
+        float ch = H * (wx ? .44f : .48f), cw = ch * .68f, gap = H * .035f, colon = H * .15f;
         float total = 4 * cw + 2 * gap + colon;
         if (total > W * .92f) {
             float k = W * .92f / total;
             ch *= k; cw *= k; gap *= k; colon *= k; total *= k;
         }
-        float x = (W - total) / 2, top = H * (wx ? .615f : .53f) - ch / 2;
+        float x = (W - total) / 2, top = H * (wx ? .55f : .53f) - ch / 2;
         for (int i = 0; i < 4; i++) {
             char nd = flipShown.charAt(i), od = flipOld.charAt(i);
             card(c, x, top, cw, ch, String.valueOf(od), String.valueOf(nd), nd == od ? 1f : prog);
@@ -477,24 +482,9 @@ public class StandbyFace extends View {
             }
         }
         if (wx) {
-            // date, then the temperature (twice the corner card's size), then the cards
-            text(c, dateLine(now), W / 2, H * .08f, H * .05f, Ui.DIM, Ui.regular(), Paint.Align.CENTER);
-            float ts = H * .12f, cy = H * .205f;
-            p.setTypeface(Ui.display());
-            p.setTextSize(ts);
-            p.setLetterSpacing(0);
-            float tw = p.measureText(wxText), is = ts * 1.1f, gapI = ts * .2f;
-            float x0 = (W - (is + gapI + tw)) / 2;
-            android.graphics.drawable.Drawable d = wxIcon != 0 ? getContext().getDrawable(wxIcon) : null;
-            if (d != null) {
-                d = d.mutate();
-                d.setTint(wxColor);
-                d.setBounds((int) x0, (int) (cy - is / 2), (int) (x0 + is), (int) (cy + is / 2));
-                d.draw(c);
-            } else {
-                x0 -= (is + gapI) / 2;
-            }
-            text(c, wxText, x0 + is + gapI, cy, ts, wxColor, Ui.display(), Paint.Align.LEFT);
+            // date, then the temperature, then the cards
+            text(c, dateLine(now), W / 2, H * .07f, H * .05f, Ui.DIM, Ui.regular(), Paint.Align.CENTER);
+            tempBadge(c, W / 2, H * .18f, H * .11f, Paint.Align.CENTER, Ui.SOFT);
             alarm(c, W / 2, H * .925f, H * .05f, Paint.Align.CENTER);
         } else {
             text(c, dateLine(now), W / 2, H * .14f, H * .05f, Ui.DIM, Ui.regular(), Paint.Align.CENTER);
@@ -695,6 +685,7 @@ public class StandbyFace extends View {
                 W * .06f, H * .94f, H * .042f, day ? Ui.AMBER_SOFT : Ui.DIM, Ui.regular(), Paint.Align.LEFT);
         alarm(c, W * .94f, H * .94f, H * .042f, Paint.Align.RIGHT);
         text(c, dateLine(now), W * .06f, H * .08f, H * .042f, Ui.DIM, Ui.regular(), Paint.Align.LEFT);
+        tempBadge(c, W * .94f, H * .09f, H * .08f, Paint.Align.RIGHT, Ui.SOFT);
     }
 
     private static Calendar tomorrow(Calendar c) {
@@ -867,10 +858,14 @@ public class StandbyFace extends View {
         }
         p.setShader(null);
         String tm = time(now);
-        float size = fit(tm, H * .5f, W * .9f, Ui.display(), -0.04f);
-        bigTime(c, tm, W / 2 + H * .006f, H * .5f + H * .01f, size, 0x88000000);
-        bigTime(c, tm, W / 2, H * .5f, size, Ui.INK);
-        text(c, dateLine(now), W / 2, H * .12f, H * .046f, Ui.SOFT, Ui.regular(), Paint.Align.CENTER);
+        loadData();
+        boolean wx = tempText() != null;
+        float size = fit(tm, H * (wx ? .44f : .5f), W * .9f, Ui.display(), -0.04f);
+        float ty = H * (wx ? .56f : .5f);
+        bigTime(c, tm, W / 2 + H * .006f, ty + H * .01f, size, 0x88000000);
+        bigTime(c, tm, W / 2, ty, size, Ui.INK);
+        text(c, dateLine(now), W / 2, H * (wx ? .08f : .12f), H * .046f, Ui.SOFT, Ui.regular(), Paint.Align.CENTER);
+        if (wx) tempBadge(c, W / 2, H * .2f, H * .09f, Paint.Align.CENTER, Ui.INK);
         alarm(c, W / 2, H * .88f, H * .048f, Paint.Align.CENTER);
     }
 
@@ -908,6 +903,7 @@ public class StandbyFace extends View {
         c.restore();
         text(c, dateLine(now), W * .05f, H * .08f, H * .042f, Ui.DIM, Ui.regular(), Paint.Align.LEFT);
         alarm(c, W * .95f, H * .08f, H * .042f, Paint.Align.RIGHT);
+        tempBadge(c, W / 2, H * .2f, H * .09f, Paint.Align.CENTER, Ui.SOFT);
     }
 
     private void wave(float top, float amp, float k, float ph, float W, float H) {
@@ -1459,10 +1455,34 @@ public class StandbyFace extends View {
             wxM = null;
         }
         seaM = Sea.model(getContext());
+        showTemp = Prefs.get(getContext()).getBoolean("standby_weather", true);
     }
 
+    private boolean showTemp = true;
+
     private String tempText() {
-        return wxM != null && wxM.has("temp") ? Math.round(wxM.optDouble("temp")) + "°" : null;
+        return showTemp && wxM != null && wxM.has("temp") ? Math.round(wxM.optDouble("temp")) + "°" : null;
+    }
+
+    /** Weather icon + temperature; size = text height. Returns false when there's no temperature. */
+    private boolean tempBadge(Canvas c, float x, float cy, float size, Paint.Align align, int color) {
+        loadData();
+        String t = tempText();
+        if (t == null) return false;
+        p.setTypeface(Ui.display());
+        p.setTextSize(size);
+        p.setLetterSpacing(0);
+        float tw = p.measureText(t), is = size * 1.05f, gap = size * .22f, total = is + gap + tw;
+        float x0 = align == Paint.Align.CENTER ? x - total / 2 : align == Paint.Align.RIGHT ? x - total : x;
+        Drawable d = getContext().getDrawable(Weather.icon(wxM.optInt("cat", Weather.CLOUDY), wxM.optBoolean("day", true)));
+        if (d != null) {
+            d = d.mutate();
+            d.setTint(color);
+            d.setBounds((int) x0, (int) (cy - is / 2), (int) (x0 + is), (int) (cy + is / 2));
+            d.draw(c);
+        }
+        text(c, t, x0 + is + gap, cy, size, color, Ui.display(), Paint.Align.LEFT);
+        return true;
     }
 
     private java.util.List<String> agendaToday = new java.util.ArrayList<>(), agendaTomorrow = new java.util.ArrayList<>();
@@ -1568,9 +1588,10 @@ public class StandbyFace extends View {
         p.setShadowLayer(H * .02f, 0, 0, 0x99000000);
         bigTime(c, tm, W * .5f, H * .3f, size, 0xFFF4F1EA);
         p.clearShadowLayer();
-        String tx = tempText();
-        String line = (tx != null ? tx + "   " : "") + dateLine(now);
-        text(c, line, W * .05f, H * .8f, H * .045f, 0xDDF4F1EA, Ui.medium(), Paint.Align.LEFT);
+        p.setShadowLayer(H * .015f, 0, 0, 0x99000000);
+        tempBadge(c, W * .05f, H * .1f, H * .09f, Paint.Align.LEFT, 0xFFF4F1EA);
+        p.clearShadowLayer();
+        text(c, dateLine(now), W * .05f, H * .8f, H * .045f, 0xDDF4F1EA, Ui.medium(), Paint.Align.LEFT);
         String sl = Sea.line(getContext());
         if (sl != null) text(c, sl, W * .05f, H * .89f, H * .038f, 0xAAF4F1EA, Ui.regular(), Paint.Align.LEFT);
         alarm(c, W * .95f, H * .8f, H * .045f, Paint.Align.RIGHT);
@@ -1631,7 +1652,8 @@ public class StandbyFace extends View {
         // text
         float tx = W * .69f;
         String tm = time(now);
-        bigTime(c, tm, tx, H * .3f, fit(tm, H * .28f, W * .5f, Ui.display(), -0.04f), Ui.INK);
+        tempBadge(c, tx, H * .11f, H * .085f, Paint.Align.CENTER, Ui.SOFT);
+        bigTime(c, tm, tx, H * .33f, fit(tm, H * .24f, W * .5f, Ui.display(), -0.04f), Ui.INK);
         text(c, dateLine(now), tx, H * .5f, H * .045f, Ui.DIM, Ui.regular(), Paint.Align.CENTER);
         int pct = (int) Math.round((1 - k) / 2 * 100);
         text(c, moonName(age) + " · " + pct + " %", tx, H * .62f, H * .048f, 0xFFE9E3D0, Ui.medium(), Paint.Align.CENTER);
@@ -1763,7 +1785,9 @@ public class StandbyFace extends View {
         float W = getWidth(), H = getHeight(), t = secs();
         String d = two(now.get(Calendar.HOUR_OF_DAY)) + two(now.get(Calendar.MINUTE));
         float tw = W * .17f, th = H * .56f, gap = W * .025f, colon = W * .06f;
-        float total = 4 * tw + 2 * gap + colon, x = (W - total) / 2, y = H * .16f;
+        float total = 4 * tw + 2 * gap + colon, x = (W - total) / 2, y = H * .19f;
+        th = H * .54f;
+        tempBadge(c, W / 2, H * .09f, H * .08f, Paint.Align.CENTER, 0xFFFF9A50);
         float flicker = .93f + .07f * (float) Math.sin(t * 37) * (float) Math.sin(t * 13);
         for (int i = 0; i < 4; i++) {
             // glass tube
@@ -1891,8 +1915,9 @@ public class StandbyFace extends View {
         bigTime(c, tm, W * .2f, H * .17f, fit(tm, H * .24f, W * .36f, Ui.display(), -0.04f), Ui.INK);
         String tx = tempText();
         text(c, dateLine(now), W * .43f, H * .12f, H * .05f, Ui.DIM, Ui.medium(), Paint.Align.LEFT);
-        String sub = (tx != null && wxM != null ? tx + "  " + wxM.optString("desc") : "");
+        String sub = (tx != null && wxM != null ? wxM.optString("desc") : "");
         text(c, sub, W * .43f, H * .22f, H * .045f, Ui.DIM, Ui.regular(), Paint.Align.LEFT);
+        tempBadge(c, W * .95f, H * .17f, H * .09f, Paint.Align.RIGHT, Ui.SOFT);
         p.setColor(Ui.LINE);
         c.drawRect(W * .05f, H * .32f, W * .95f, H * .32f + Math.max(1, H * .003f), p);
         column(c, "TODAY", agendaToday, W * .05f, W * .44f, H, true);

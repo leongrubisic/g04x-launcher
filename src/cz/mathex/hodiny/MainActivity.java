@@ -604,7 +604,9 @@ public class MainActivity extends Activity {
             VoiceListener.state = "microphone permission missing";
             return;
         }
+        boolean voiceOn = Voice.enabled(this) && !MemoryGuard.voicePaused;
         if (!Voice.enabled(this)) VoiceListener.state = "off";
+        else if (MemoryGuard.voicePaused) VoiceListener.state = "paused – low memory (comes back by itself)";
         else if (!VoiceModel.ready(this)) VoiceListener.state = "speech model not downloaded";
         ClapDetector.Listener cl = new ClapDetector.Listener() {
             public void onClaps(int count) {
@@ -612,7 +614,7 @@ public class MainActivity extends Activity {
                 clapAction(count);
             }
         };
-        if (Voice.enabled(this) && VoiceModel.ready(this)) {
+        if (voiceOn && VoiceModel.ready(this)) {
             voice = new VoiceListener(this, voiceListener, Prefs.clapEnabled(this) ? new ClapDetector(cl) : null,
                     VoiceListener.wakePhrase(this));
             voice.start();
@@ -620,6 +622,15 @@ public class MainActivity extends Activity {
             clap = new ClapDetector(cl);
             clap.start();
         }
+    }
+
+    /** Restart the microphone users (after the memory guard paused or resumed the voice assistant). */
+    static void restartMic() {
+        remote(new Remote() {
+            public void run(MainActivity a) {
+                if (a.resumed) a.startClap();
+            }
+        });
     }
 
     private void clapAction(int count) {
@@ -830,9 +841,18 @@ public class MainActivity extends Activity {
         startClap();
     }
 
+    private boolean resumed;
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        resumed = false;
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
         Ui.loadFonts(this);
         if (builtGen != Ui.paletteGen) { // the palette changed → build again
             recreate();
@@ -1315,6 +1335,7 @@ public class MainActivity extends Activity {
     private long lastWave;
 
     private void wave() {
+        if (!Prefs.get(this).getBoolean("wave_wake", false)) return; // off by default: walking past woke it
         long now = System.currentTimeMillis();
         lastTouch = now;
         if (now - lastWave < 1000) return;

@@ -35,6 +35,17 @@ final class VoiceListener {
 
     /** Diagnostics for Settings → Voice. */
     static volatile String state = "not started", heardWake = "", lastCommand = "";
+    /** Last finished things the wake listener heard, newest first ("hey clock · loud 3100 · woke"). */
+    static final java.util.LinkedList<String> wakeLog = new java.util.LinkedList<>();
+
+    static synchronized void logWake(String line) {
+        wakeLog.addFirst(new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date()) + "  " + line);
+        while (wakeLog.size() > 12) wakeLog.removeLast();
+    }
+
+    static synchronized java.util.List<String> wakeLog() {
+        return new java.util.ArrayList<>(wakeLog);
+    }
     static volatile int level;
 
     private static long model;          // loaded once and kept (loading takes a few seconds)
@@ -161,7 +172,9 @@ final class VoiceListener {
             rec.startRecording();
             state = "listening for \"" + wake + "\"";
             final int sens = Prefs.get(ctx).getInt("voice_sens", 1); // 0 strict, 1 normal, 2 sensitive
-            final int minPeak = sens == 0 ? 4000 : sens == 1 ? 2000 : 0;
+            final int minPeak = sens == 0 ? 3000 : sens == 1 ? 1200 : 0;
+            final String[] wakeWords = wake.split(" ");
+            final String key = wakeWords[wakeWords.length - 1]; // "clock" – the word that matters
             int[] peaks = new int[50]; // ~1.6 s of block peaks: was the phrase spoken loudly enough?
             int pi = 0;
             short[] buf = new short[BLOCK];
@@ -205,9 +218,17 @@ final class VoiceListener {
                     // The whole phrase must be there as words, spoken loud enough.
                     boolean music = ((android.media.AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE)).isMusicActive();
                     boolean phrase = sens == 0 ? heard.equals(wake) : (" " + heard + " ").contains(" " + wake + " ");
+                    if (!phrase && sens >= 1 && wakeWords.length > 1) {
+                        // "a clock", "okay clock", "hey o'clock": a short phrase ending with the key word also counts
+                        String[] hw = heard.split(" ");
+                        String last = hw[hw.length - 1];
+                        phrase = hw.length >= 2 && hw.length <= 3 && (last.equals(key) || (key.equals("clock") && last.equals("o'clock")));
+                    }
                     boolean counts = done || (sens == 2 && !music);
                     int loud = 0;
                     for (int p : peaks) loud = Math.max(loud, p);
+                    if (done && heard.length() > 0)
+                        logWake(heard + "  ·  loud " + loud + (phrase ? (loud >= minPeak ? "  ·  woke" : "  ·  too quiet") : ""));
                     if (counts && phrase && loud >= minPeak) {
                         state = "heard the wake phrase – listening for a command";
                         Vosk.reset(wakeRec);

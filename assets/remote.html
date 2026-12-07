@@ -196,6 +196,13 @@
 </section>
 
 <section>
+  <h2>Clock health</h2>
+  <div class="muted" id="mem"></div>
+  <div class="muted" id="voiceSt" style="margin-top:6px"></div>
+  <pre class="muted" id="voiceLog" style="white-space:pre-wrap;font-size:13px;margin:8px 0 0"></pre>
+</section>
+
+<section>
   <h2>Backup</h2>
   <div class="muted" style="margin-bottom:10px">All settings, alarms, calendars and radio favourites in one file. Keep it before reflashing or reinstalling.</div>
   <div class="row">
@@ -345,6 +352,9 @@
     document.getElementById('now').innerHTML = !mu ? '<span class="muted">No music app – install OpenTune on the clock.</span>'
       : (mu.title ? `${mu.playing ? '▶' : '⏸'} <b>${esc(mu.title)}</b>${mu.artist ? ' · ' + esc(mu.artist) : ''} <span class="muted">(${esc(mu.app)})</span>`
                   : `<span class="muted">${esc(mu.app)}${mu.playing ? ' · playing' : ''}</span>`);
+    document.getElementById('mem').textContent = 'Memory: ' + (s.memory || '–');
+    document.getElementById('voiceSt').textContent = 'Voice: ' + (s.voiceState || '–');
+    document.getElementById('voiceLog').textContent = (s.voiceLog || []).slice(0, 8).join('\n');
     document.getElementById('sea').textContent = s.sea ? '🌊 ' + s.sea : '';
     document.getElementById('sleepLeft').textContent = s.sleep > 0 ? '☾ Music turns off in ' + s.sleep + ' min' : '';
     if (document.activeElement.id !== 'sleep') {
