@@ -108,6 +108,46 @@ final class Ai {
         }
     }
 
+    /** One chat turn with our own system prompt; the raw reply, or null on any error (lastError says why). */
+    static String chat(Context c, String system, String user, int maxTokens) {
+        HttpURLConnection con = null;
+        try {
+            String model = model(c);
+            JSONObject body = new JSONObject().put("model", model).put("temperature", 0.2)
+                    .put("max_completion_tokens", maxTokens)
+                    .put("messages", new JSONArray()
+                            .put(new JSONObject().put("role", "system").put("content", system))
+                            .put(new JSONObject().put("role", "user").put("content", user)));
+            if (model.startsWith("openai/gpt-oss")) body.put("reasoning_effort", "low");
+            con = (HttpURLConnection) new URL(URL_CHAT).openConnection();
+            con.setRequestMethod("POST");
+            con.setConnectTimeout(6000);
+            con.setReadTimeout(20000);
+            con.setDoOutput(true);
+            con.setRequestProperty("Authorization", "Bearer " + key(c));
+            con.setRequestProperty("Content-Type", "application/json");
+            OutputStream os = con.getOutputStream();
+            os.write(body.toString().getBytes("UTF-8"));
+            os.close();
+            int code = con.getResponseCode();
+            InputStream in = code < 400 ? con.getInputStream() : con.getErrorStream();
+            String res = in != null ? new String(Prefs.readAll(in), "UTF-8") : "";
+            if (code >= 400) {
+                lastError = code == 401 ? "AI key rejected" : code == 429 ? "AI free limit reached" : "AI error " + code;
+                return null;
+            }
+            lastError = null;
+            return new JSONObject(res).getJSONArray("choices").getJSONObject(0).getJSONObject("message").optString("content", "");
+        } catch (Exception e) {
+            lastError = "no connection to the AI";
+            return null;
+        } finally {
+            if (con != null) con.disconnect();
+        }
+    }
+
+    static volatile String lastError;
+
     /** Removes markdown so text-to-speech doesn't read symbols. */
     static String clean(String s) {
         s = s.replaceAll("(?s)<think>.*?</think>", "");

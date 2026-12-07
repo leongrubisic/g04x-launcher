@@ -751,10 +751,48 @@ public class MainActivity extends Activity {
                 askAi(free.trim());
                 return;
             }
-            String[] reply = Voice.run(MainActivity.this, c);
-            showVoice(reply[0], "heard: " + c.heard, Ui.INK, 7000);
-            if (reply.length > 1 && Prefs.get(MainActivity.this).getBoolean("voice_speak", true))
-                RemoteServer.speak(MainActivity.this, reply[1]);
+            runCommand(c);
+        }
+
+        public void onAudio(final short[] pcm, final int n, final String offline) {
+            lastTouch = System.currentTimeMillis();
+            showVoice("…", "", Ui.AMBER, 20000);
+            new Thread(new Runnable() {
+                public void run() {
+                    final String said = CloudVoice.transcribe(MainActivity.this, pcm, n);
+                    if (said == null) { // no internet: the offline recogniser's guess
+                        runOnUiThread(new Runnable() {
+                            public void run() {
+                                onCommand(offline, "");
+                            }
+                        });
+                        return;
+                    }
+                    VoiceListener.lastCommand = said;
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            showVoice("\u201c" + said + "\u201d", "thinking…", Ui.SOFT, 20000);
+                        }
+                    });
+                    final CloudVoice.Result r = said.length() == 0 ? new CloudVoice.Result() : CloudVoice.interpret(MainActivity.this, said);
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            duck(false);
+                            if (r == null) { // AI unreachable: fixed phrases on Whisper's text
+                                onCommand(said, "");
+                            } else if (r.command != null) {
+                                runCommand(r.command);
+                            } else if (r.answer != null && r.answer.length() > 0) {
+                                showVoice(r.answer, "you: " + said, Ui.INK, Math.max(8000, r.answer.length() * 80));
+                                if (Prefs.get(MainActivity.this).getBoolean("voice_speak", true))
+                                    RemoteServer.speak(MainActivity.this, r.answer);
+                            } else {
+                                hideVoice.run();
+                            }
+                        }
+                    });
+                }
+            }).start();
         }
 
         public void onTimeout() {
@@ -766,6 +804,12 @@ public class MainActivity extends Activity {
             showVoice("Voice assistant unavailable", why, Ui.DIM, 6000);
         }
     };
+
+    private void runCommand(VoiceCommands.Command c) {
+        String[] reply = Voice.run(this, c);
+        showVoice(reply[0], "heard: " + c.heard, Ui.INK, 7000);
+        if (reply.length > 1 && Prefs.get(this).getBoolean("voice_speak", true)) RemoteServer.speak(this, reply[1]);
+    }
 
     /** A question the commands don't cover → Groq; the answer is shown and spoken. */
     private void askAi(final String q) {
@@ -1238,13 +1282,15 @@ public class MainActivity extends Activity {
 
     /** Screen protection: the standby content moves a few pixels every minute. */
     private void shiftStandby() {
-        Random r = new Random();
-        int max = px(.035f);
-        sbFace.setTranslationX(r.nextInt(2 * max + 1) - max);
-        sbFace.setTranslationY(r.nextInt(2 * max + 1) - max);
-        int m = px(.015f);
-        sbMedia.setTranslationX(r.nextInt(2 * m + 1) - m);
-        sbMedia.setTranslationY(r.nextInt(2 * m + 1) - m);
+        // a slow circle of a few pixels around the centre (one turn per hour) – enough against
+        // image retention on this LCD, too small to look off-centre
+        Calendar c = Calendar.getInstance();
+        double a = 2 * Math.PI * c.get(Calendar.MINUTE) / 60.0;
+        float rad = px(.008f);
+        sbFace.setTranslationX((float) (Math.cos(a) * rad));
+        sbFace.setTranslationY((float) (Math.sin(a) * rad));
+        sbMedia.setTranslationX((float) (Math.cos(a) * rad));
+        sbMedia.setTranslationY((float) (Math.sin(a) * rad));
     }
 
     /** Standby always looks the same (the red night mode was switched off on request). */

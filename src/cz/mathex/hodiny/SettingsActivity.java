@@ -905,7 +905,7 @@ public class SettingsActivity extends BaseActivity {
                 + "\"Show the weather\"  ·  \"What's on my calendar\"  ·  \"Good night\"");
         note("A timer uses the alarm's snooze slot, so it replaces a snoozed alarm.");
 
-        heading("AI answers");
+        heading("Online voice and AI (Groq)");
         toggle("Ask an AI when it's not a command", "ai_on", false, new Runnable() {
             public void run() {
                 render(); // the home screen restarts listening (with the free-speech recogniser) when you go back
@@ -920,6 +920,9 @@ public class SettingsActivity extends BaseActivity {
                     sp.edit().putString("ai_key", v.trim()).apply();
                 }
             });
+            toggle("Understand commands online (Groq Whisper)", "cloud_voice", true, null);
+            note("After the wake word (or a clap / tap), what you say is recorded and sent to Groq: Whisper turns it into text "
+                    + "and the AI picks what to do – no fixed phrases needed. Without internet it falls back to offline recognition.");
             field("Model", Ai.model(this), Ai.DEFAULT_MODEL, InputType.TYPE_CLASS_TEXT, new Saver() {
                 public void save(String v) {
                     sp.edit().putString("ai_model", v.trim()).apply();
@@ -972,6 +975,25 @@ public class SettingsActivity extends BaseActivity {
             }
 
             public void onPartial(String text) {
+            }
+
+            public void onAudio(final short[] pcm, final int n, final String offline) {
+                Toast.makeText(SettingsActivity.this, "Recorded " + (n / 16) + " ms – sending to Whisper…", Toast.LENGTH_SHORT).show();
+                new Thread(new Runnable() {
+                    public void run() {
+                        final String said = CloudVoice.transcribe(SettingsActivity.this, pcm, n);
+                        final CloudVoice.Result r = said != null && said.length() > 0 ? CloudVoice.interpret(SettingsActivity.this, said) : null;
+                        h.post(new Runnable() {
+                            public void run() {
+                                String msg = said == null ? "Whisper failed (" + CloudVoice.lastError + "). Offline heard: \"" + offline + "\""
+                                        : "Whisper heard: \"" + said + "\"\n→ " + (r == null ? "AI failed (" + Ai.lastError + ")"
+                                        : r.command != null ? r.command.toString() : r.answer != null ? "answer: " + r.answer : "nothing to do");
+                                VoiceListener.lastCommand = said != null ? said : offline;
+                                Toast.makeText(SettingsActivity.this, msg, Toast.LENGTH_LONG).show();
+                            }
+                        });
+                    }
+                }).start();
             }
 
             public void onCommand(String text, String free) {

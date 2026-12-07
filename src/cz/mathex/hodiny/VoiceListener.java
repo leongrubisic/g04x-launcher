@@ -23,6 +23,9 @@ final class VoiceListener {
         /** text: from the command vocabulary; free: free speech (only when AI answers are on, else ""). */
         void onCommand(String text, String free);
 
+        /** Online mode: the recorded command (16 kHz PCM) plus what the offline recogniser made of it. */
+        void onAudio(short[] pcm, int n, String offline);
+
         void onTimeout();
 
         /** The speech model couldn't be loaded (e.g. not enough memory). */
@@ -158,7 +161,13 @@ final class VoiceListener {
             }
             wakeRec = Vosk.recognizerNew(m, RATE, wakeGrammar(wake));
             cmdRec = Vosk.recognizerNew(m, RATE, grammar(VoiceCommands.VOCAB));
-            if (Ai.enabled(ctx)) freeRec = Vosk.recognizerNew(m, RATE, null); // any words, for questions to the AI
+            final boolean cloud = CloudVoice.enabled(ctx); // Groq Whisper + AI understand the command
+            if (Ai.enabled(ctx) && !cloud) freeRec = Vosk.recognizerNew(m, RATE, null); // any words, for questions to the AI
+            final short[] recBuf = new short[RATE * 10];
+            int recN = 0;
+            boolean spoke = false;
+            long lastVoice = 0;
+            float bg = 400; // background noise (RMS), learnt while waiting for the wake word
             final long cmdMax = freeRec != 0 ? 12000 : COMMAND_MAX;
             StringBuilder free = new StringBuilder();
 
@@ -175,6 +184,8 @@ final class VoiceListener {
             final int minPeak = sens == 0 ? 3000 : sens == 1 ? 1200 : 0;
             final String[] wakeWords = wake.split(" ");
             final String key = wakeWords[wakeWords.length - 1]; // "clock" – the word that matters
+            final float wakeGain = sens == 0 ? 1f : sens == 1 ? 2.5f : 4f; // quiet speech is too quiet for the small model
+            short[] gbuf = new short[BLOCK];
             int[] peaks = new int[50]; // ~1.6 s of block peaks: was the phrase spoken loudly enough?
             int pi = 0;
             short[] buf = new short[BLOCK];
@@ -197,7 +208,9 @@ final class VoiceListener {
                 if (!command && listenNow) {
                     listenNow = false;
                     command = true;
-                    cmdStart = lastHeard = now;
+                    recN = 0;
+                    spoke = false;
+                    cmdStart = lastHeard = lastVoice = now;
                     lastPartial = "";
                     Vosk.reset(cmdRec);
                     if (freeRec != 0) Vosk.reset(freeRec);
@@ -210,7 +223,12 @@ final class VoiceListener {
                     continue;
                 }
                 if (!command) {
-                    boolean done = Vosk.acceptWaveform(wakeRec, buf, n);
+                    long sum = 0;
+                    for (int i = 0; i < n; i++) sum += (long) buf[i] * buf[i];
+                    float rms = (float) Math.sqrt(sum / (double) n);
+                    bg = bg * .98f + Math.min(rms, bg * 3) * .02f;
+                    for (int i = 0; i < n; i++) gbuf[i] = (short) Math.max(-32768, Math.min(32767, buf[i] * wakeGain));
+                    boolean done = Vosk.acceptWaveform(wakeRec, gbuf, n);
                     String raw = done ? Vosk.result(wakeRec) : Vosk.partialResult(wakeRec);
                     String heard = text(raw, done ? "text" : "partial");
                     if (heard.length() > 0) heardWake = heard;
@@ -236,7 +254,9 @@ final class VoiceListener {
                         if (freeRec != 0) Vosk.reset(freeRec);
                         free.setLength(0);
                         command = true;
-                        cmdStart = lastHeard = now;
+                        recN = 0;
+                        spoke = false;
+                        cmdStart = lastHeard = lastVoice = now;
                         lastPartial = "";
                         post(new Runnable() {
                             public void run() {
@@ -247,11 +267,49 @@ final class VoiceListener {
                     continue;
                 }
                 // listening for a command
-                if (freeRec != 0 && Vosk.acceptWaveform(freeRec, buf, n)) {
+                if (cloud) {
+                    int take = Math.min(n, recBuf.length - recN);
+                    System.arraycopy(buf, 0, recBuf, recN, take);
+                    recN += take;
+                    for (int i = 0; i < n; i++) gbuf[i] = (short) Math.max(-32768, Math.min(32767, buf[i] * wakeGain));
+                    Vosk.acceptWaveform(cmdRec, gbuf, n); // offline result, in case there's no internet
+                    long sum = 0;
+                    for (int i = 0; i < n; i++) sum += (long) buf[i] * buf[i];
+                    float rms = (float) Math.sqrt(sum / (double) n);
+                    if (rms > Math.max(250, bg * 2.2f)) {
+                        spoke = true;
+                        lastVoice = now;
+                    }
+                    boolean end = (spoke && now - lastVoice > 900) || now - cmdStart > 9500 || recN >= recBuf.length
+                            || (!spoke && now - cmdStart > 5000);
+                    if (!end) continue;
+                    final String offline = text(Vosk.finalResult(cmdRec), "text");
+                    Vosk.reset(cmdRec);
+                    Vosk.reset(wakeRec);
+                    command = false;
+                    state = "listening for \"" + wake + "\"";
+                    if (!spoke) {
+                        post(new Runnable() {
+                            public void run() {
+                                listener.onTimeout();
+                            }
+                        });
+                        continue;
+                    }
+                    final short[] pcm = java.util.Arrays.copyOf(recBuf, recN);
+                    post(new Runnable() {
+                        public void run() {
+                            listener.onAudio(pcm, pcm.length, offline);
+                        }
+                    });
+                    continue;
+                }
+                for (int i = 0; i < n; i++) gbuf[i] = (short) Math.max(-32768, Math.min(32767, buf[i] * wakeGain));
+                if (freeRec != 0 && Vosk.acceptWaveform(freeRec, gbuf, n)) {
                     String seg = text(Vosk.result(freeRec), "text");
                     if (seg.length() > 0) free.append(free.length() > 0 ? " " : "").append(seg);
                 }
-                boolean done = Vosk.acceptWaveform(cmdRec, buf, n);
+                boolean done = Vosk.acceptWaveform(cmdRec, gbuf, n);
                 final String said;
                 if (done) {
                     said = text(Vosk.result(cmdRec), "text");
