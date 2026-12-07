@@ -69,6 +69,17 @@ final class Wake {
     private static String cachedKey;
     private boolean inUse;
 
+    private static synchronized void warm(Context c, String phrase, int sens) {
+        String key = phrase + "|" + sens;
+        if (cached != null && key.equals(cachedKey)) return;
+        if (cached != null && cached.inUse) return;
+        Wake w = create(c, phrase, sens);
+        if (w == null) return;
+        if (cached != null) cached.release();
+        cached = w;
+        cachedKey = key;
+    }
+
     /** A ready spotter for this phrase (reused when possible); give it back with done(). */
     static synchronized Wake acquire(Context c, String phrase, int sens) {
         String key = phrase + "|" + sens;
@@ -86,6 +97,16 @@ final class Wake {
             cachedKey = key;
         }
         return w;
+    }
+
+    /** Loads the spotter in the background when the app starts, so the first "hey clock" doesn't wait ~10 s. */
+    static void preload(final Context c) {
+        if (!Voice.enabled(c)) return;
+        new Thread(new Runnable() {
+            public void run() {
+                warm(c, VoiceListener.wakePhrase(c), Prefs.get(c).getInt("voice_sens", 1));
+            }
+        }, "wake-preload").start();
     }
 
     /** The listener stopped: keep the cached one, free any extra. */
@@ -108,7 +129,7 @@ final class Wake {
         try {
             File dir = modelDir(c);
             // boost and threshold per sensitivity: strict / normal / sensitive
-            String boost = sens == 0 ? ":1.5 #0.25" : sens == 1 ? ":2.0 #0.15" : ":2.5 #0.08";
+            String boost = sens == 0 ? ":2.0 #0.18" : sens == 1 ? ":3.0 #0.08" : ":3.5 #0.04";
             File kw = new File(dir, "keywords.txt");
             OutputStream o = new FileOutputStream(kw);
             o.write((tok + " " + boost + " @WAKE\n").getBytes("UTF-8"));

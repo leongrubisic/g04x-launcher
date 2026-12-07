@@ -56,6 +56,7 @@ public class App extends Application {
         Alarms.schedule(this);
         RemoteServer.sync(this); // web control panel on port 8080
         MemoryGuard.start(this); // pauses the voice assistant when RAM runs low
+        Wake.preload(this); // the wake-word model takes ~10 s to load
     }
 
     @Override
