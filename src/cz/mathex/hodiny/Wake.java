@@ -64,6 +64,40 @@ final class Wake {
         return dir;
     }
 
+    // Loading the model takes ~10 s on the clock, so one spotter is kept between listener restarts.
+    private static Wake cached;
+    private static String cachedKey;
+    private boolean inUse;
+
+    /** A ready spotter for this phrase (reused when possible); give it back with done(). */
+    static synchronized Wake acquire(Context c, String phrase, int sens) {
+        String key = phrase + "|" + sens;
+        if (cached != null && key.equals(cachedKey) && !cached.inUse) {
+            cached.inUse = true;
+            cached.reset();
+            return cached;
+        }
+        Wake w = create(c, phrase, sens);
+        if (w == null) return null;
+        w.inUse = true;
+        if (cached == null || !cached.inUse) {
+            if (cached != null) cached.release();
+            cached = w;
+            cachedKey = key;
+        }
+        return w;
+    }
+
+    /** The listener stopped: keep the cached one, free any extra. */
+    static synchronized void done(Wake w) {
+        if (w == null) return;
+        if (w == cached) {
+            w.inUse = false;
+        } else {
+            w.release();
+        }
+    }
+
     /** null when this phrase has no keyword model or the native part can't load (lastError says why). */
     static Wake create(Context c, String phrase, int sens) {
         String tok = tokens(phrase);

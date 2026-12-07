@@ -180,7 +180,7 @@ final class VoiceListener {
             final boolean cloud = CloudVoice.enabled(ctx); // Groq Whisper + AI understand the command
             state = "loading wake word…";
             dbg("start: wake=\"" + wake + "\" sens=" + sens + " cloud=" + cloud + " modelReady=" + VoiceModel.ready(ctx));
-            wk = Wake.create(ctx, wake, sens); // dedicated keyword spotter (null → the speech model listens for it)
+            wk = Wake.acquire(ctx, wake, sens); // dedicated keyword spotter (null → the speech model listens for it)
             dbg(wk != null ? "keyword spotter ready" : "keyword spotter unavailable: " + Wake.lastError);
             // the big offline speech model is only needed for offline commands, or as the wake word fallback
             boolean needVosk = wk == null || !cloud;
@@ -306,6 +306,7 @@ final class VoiceListener {
                             android.util.Log.e("Hodiny", "keyword spotter failed", t);
                             Wake.lastError = "failed while listening: " + t;
                             logWake("keyword spotter error: " + t);
+                            Wake.done(wk);
                             wk = null;
                             state = "error: keyword spotter failed (" + t.getMessage() + ") – restart voice";
                             break;
@@ -470,7 +471,7 @@ final class VoiceListener {
                 rec.release();
             }
             if (wakeRec != 0) Vosk.recognizerFree(wakeRec);
-            if (wk != null) wk.release();
+            Wake.done(wk);
             if (cmdRec != 0) Vosk.recognizerFree(cmdRec);
             if (freeRec != 0) Vosk.recognizerFree(freeRec);
         }
