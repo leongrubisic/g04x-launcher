@@ -834,7 +834,8 @@ public class SettingsActivity extends BaseActivity {
                         ? "" : "\nmicrophone permission missing";
                 live.setText(VoiceModel.status(SettingsActivity.this) + perm
                         + "\nassistant: " + VoiceListener.state
-                        + "\nmic level: " + VoiceListener.level + (voiceTest != null ? "   (speak – a normal voice is 2000+)" : "")
+                        + "\nmic level: " + VoiceListener.level + "  ·  gain ×" + String.format(java.util.Locale.US, "%.1f", VoiceListener.gainNow)
+                        + "  ·  " + VoiceListener.micSource + (voiceTest != null ? "   (speak normally from where you sit)" : "")
                         + "\nlast heard (wake): " + (VoiceListener.heardWake.length() > 0 ? VoiceListener.heardWake : "–")
                         + "\nlast command: " + (VoiceListener.lastCommand.length() > 0 ? VoiceListener.lastCommand
                         + "  →  " + VoiceCommands.parse(VoiceListener.lastCommand).type : "–")
@@ -890,6 +891,7 @@ public class SettingsActivity extends BaseActivity {
         note("The big offline speech model below is only needed without online voice.");
         note("You can also start listening with claps: Microphone → set 2, 3 or 4 claps to \"Listen\".");
 
+        toggle("Plain microphone (if voice recognition mode sounds worse)", "mic_raw", false, null);
         heading("Answers");
         toggle("Answer out loud", "voice_speak", true, null);
         boolean tts = !getPackageManager().queryIntentServices(new android.content.Intent("android.intent.action.TTS_SERVICE"), 0).isEmpty();

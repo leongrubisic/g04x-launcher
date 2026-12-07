@@ -50,6 +50,30 @@ final class VoiceListener {
         return new java.util.ArrayList<>(wakeLog);
     }
     static volatile int level;
+    static volatile float gainNow = 1f;
+
+    /** Microphone tuned for speech recognition (louder, cleaner on most devices), plain mic as fallback. */
+    static AudioRecord openMic(Context c, int bufBytes) {
+        int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+        int[] sources = Prefs.get(c).getBoolean("mic_raw", false)
+                ? new int[]{MediaRecorder.AudioSource.MIC}
+                : new int[]{MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC};
+        for (int src : sources) {
+            try {
+                AudioRecord r = new AudioRecord(src, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
+                        Math.max(min, bufBytes));
+                if (r.getState() == AudioRecord.STATE_INITIALIZED) {
+                    micSource = src == MediaRecorder.AudioSource.MIC ? "plain mic" : "voice recognition";
+                    return r;
+                }
+                r.release();
+            } catch (Exception ignored) {
+            }
+        }
+        return null;
+    }
+
+    static volatile String micSource = "–";
 
     private static long model;          // loaded once and kept (loading takes a few seconds)
     private static String modelPath;
@@ -177,10 +201,8 @@ final class VoiceListener {
             final long cmdMax = freeRec != 0 ? 12000 : COMMAND_MAX;
             StringBuilder free = new StringBuilder();
 
-            int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
-            rec = new AudioRecord(MediaRecorder.AudioSource.MIC, RATE, AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT, Math.max(min, BLOCK * 16));
-            if (rec.getState() != AudioRecord.STATE_INITIALIZED) {
+            rec = openMic(ctx, BLOCK * 16);
+            if (rec == null) {
                 state = "error: microphone busy or unavailable";
                 return;
             }
@@ -189,7 +211,9 @@ final class VoiceListener {
             final int minPeak = sens == 0 ? 3000 : sens == 1 ? 1200 : 0;
             final String[] wakeWords = wake.split(" ");
             final String key = wakeWords[wakeWords.length - 1]; // "clock" – the word that matters
-            final float wakeGain = sens == 0 ? 1f : sens == 1 ? 2.5f : 4f; // quiet speech is too quiet for the small model
+            // automatic gain: quiet speech is lifted to a normal level for the recognisers (claps get the raw signal)
+            final float maxGain = sens == 0 ? 6f : sens == 1 ? 14f : 24f;
+            float wakeGain = 2f;
             short[] gbuf = new short[BLOCK];
             int[] peaks = new int[50]; // ~1.6 s of block peaks: was the phrase spoken loudly enough?
             int pi = 0;
@@ -205,6 +229,11 @@ final class VoiceListener {
                 for (int i = 0; i < n; i++) pk = Math.max(pk, Math.abs(buf[i]));
                 level = pk;
                 peaks[pi++ % peaks.length] = pk;
+                int env = 0;
+                for (int p : peaks) env = Math.max(env, p);
+                float want = Math.max(1f, Math.min(maxGain, 14000f / Math.max(env, 250)));
+                wakeGain = want < wakeGain ? want : wakeGain + (want - wakeGain) * .05f; // drop at once, rise slowly
+                gainNow = wakeGain;
                 long now = System.currentTimeMillis();
                 if (RemoteServer.speaking()) { // don't listen to our own voice
                     if (!command && wakeRec != 0) Vosk.reset(wakeRec);
