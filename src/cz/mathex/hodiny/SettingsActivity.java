@@ -884,8 +884,10 @@ public class SettingsActivity extends BaseActivity {
                 render();
             }
         });
-        note("If it wakes up by itself, use Strict: say only the wake phrase, clearly, then pause. "
-                + "Sensitive reacts faster but is fooled more easily by TV or music.");
+        note("The wake phrase is heard by a small keyword-spotting model (offline). If it wakes up by itself, use Strict; "
+                + "if it misses you, use Sensitive. \"Hey Jarvis\" is the most distinctive phrase if \"hey clock\" is unreliable.");
+        if (Wake.lastError != null) note("Keyword spotter: " + Wake.lastError + " – using the speech model instead.");
+        note("The big offline speech model below is only needed without online voice.");
         note("You can also start listening with claps: Microphone → set 2, 3 or 4 claps to \"Listen\".");
 
         heading("Answers");

@@ -32,7 +32,7 @@ final class VoiceListener {
         void onFailed(String why);
     }
 
-    static final String[] WAKE_PHRASES = {"hey clock", "okay clock", "hello clock", "computer"};
+    static final String[] WAKE_PHRASES = {"hey clock", "okay clock", "hello clock", "computer", "hey jarvis"};
     private static final int RATE = 16000, BLOCK = 512;
     private static final long COMMAND_MAX = 8000, SILENCE_GIVE_UP = 4500;
 
@@ -144,12 +144,19 @@ final class VoiceListener {
     private void loop() {
         AudioRecord rec = null;
         long wakeRec = 0, cmdRec = 0, freeRec = 0;
+        Wake wk = null;
         try {
-            state = "loading speech model…";
-            if (!Vosk.load()) state = "error: speech library failed to load";
-            final long m = Vosk.load() ? model(ctx) : 0;
-            if (Vosk.load() && m == 0) state = "error: speech model failed to load (memory?)";
-            if (m == 0) {
+            final int sens = Prefs.get(ctx).getInt("voice_sens", 1); // 0 strict, 1 normal, 2 sensitive
+            final boolean cloud = CloudVoice.enabled(ctx); // Groq Whisper + AI understand the command
+            state = "loading wake word…";
+            wk = Wake.create(ctx, wake, sens); // dedicated keyword spotter (null → the speech model listens for it)
+            // the big offline speech model is only needed for offline commands, or as the wake word fallback
+            boolean needVosk = wk == null || !cloud;
+            if (needVosk) state = "loading speech model…";
+            if (needVosk && !Vosk.load()) state = "error: speech library failed to load";
+            final long m = needVosk && Vosk.load() && VoiceModel.ready(ctx) ? model(ctx) : 0;
+            if (needVosk && Vosk.load() && m == 0) state = "error: speech model failed to load (download it or check memory)";
+            if (m == 0 && wk == null) {
                 post(new Runnable() {
                     public void run() {
                         listener.onFailed(Vosk.load() ? "the speech model could not be loaded" : "speech library missing");
@@ -159,10 +166,9 @@ final class VoiceListener {
                 if (clap != null) runClapsOnly();
                 return;
             }
-            wakeRec = Vosk.recognizerNew(m, RATE, wakeGrammar(wake));
-            cmdRec = Vosk.recognizerNew(m, RATE, grammar(VoiceCommands.VOCAB));
-            final boolean cloud = CloudVoice.enabled(ctx); // Groq Whisper + AI understand the command
-            if (Ai.enabled(ctx) && !cloud) freeRec = Vosk.recognizerNew(m, RATE, null); // any words, for questions to the AI
+            if (m != 0 && wk == null) wakeRec = Vosk.recognizerNew(m, RATE, wakeGrammar(wake));
+            if (m != 0) cmdRec = Vosk.recognizerNew(m, RATE, grammar(VoiceCommands.VOCAB));
+            if (m != 0 && Ai.enabled(ctx) && !cloud) freeRec = Vosk.recognizerNew(m, RATE, null); // any words, for questions to the AI
             final short[] recBuf = new short[RATE * 10];
             int recN = 0;
             boolean spoke = false;
@@ -180,7 +186,6 @@ final class VoiceListener {
             }
             rec.startRecording();
             state = "listening for \"" + wake + "\"";
-            final int sens = Prefs.get(ctx).getInt("voice_sens", 1); // 0 strict, 1 normal, 2 sensitive
             final int minPeak = sens == 0 ? 3000 : sens == 1 ? 1200 : 0;
             final String[] wakeWords = wake.split(" ");
             final String key = wakeWords[wakeWords.length - 1]; // "clock" – the word that matters
@@ -202,7 +207,8 @@ final class VoiceListener {
                 peaks[pi++ % peaks.length] = pk;
                 long now = System.currentTimeMillis();
                 if (RemoteServer.speaking()) { // don't listen to our own voice
-                    if (!command) Vosk.reset(wakeRec);
+                    if (!command && wakeRec != 0) Vosk.reset(wakeRec);
+                    if (!command && wk != null) wk.reset();
                     continue;
                 }
                 if (!command && listenNow) {
@@ -212,7 +218,7 @@ final class VoiceListener {
                     spoke = false;
                     cmdStart = lastHeard = lastVoice = now;
                     lastPartial = "";
-                    Vosk.reset(cmdRec);
+                    if (cmdRec != 0) Vosk.reset(cmdRec);
                     if (freeRec != 0) Vosk.reset(freeRec);
                     free.setLength(0);
                     post(new Runnable() {
@@ -227,11 +233,25 @@ final class VoiceListener {
                     for (int i = 0; i < n; i++) sum += (long) buf[i] * buf[i];
                     float rms = (float) Math.sqrt(sum / (double) n);
                     bg = bg * .98f + Math.min(rms, bg * 3) * .02f;
+                    boolean kwHit = false, done = false;
+                    String heard = "";
+                    if (wk != null) {
+                        kwHit = wk.feed(buf, n, wakeGain);
+                        if (kwHit) {
+                            heard = wake;
+                            heardWake = wake;
+                            int loud = 0;
+                            for (int p : peaks) loud = Math.max(loud, p);
+                            logWake(wake + "  ·  loud " + loud + "  ·  woke (keyword spotter)");
+                        }
+                    }
                     for (int i = 0; i < n; i++) gbuf[i] = (short) Math.max(-32768, Math.min(32767, buf[i] * wakeGain));
-                    boolean done = Vosk.acceptWaveform(wakeRec, gbuf, n);
-                    String raw = done ? Vosk.result(wakeRec) : Vosk.partialResult(wakeRec);
-                    String heard = text(raw, done ? "text" : "partial");
-                    if (heard.length() > 0) heardWake = heard;
+                    if (wk == null) done = Vosk.acceptWaveform(wakeRec, gbuf, n);
+                    if (wk == null) {
+                        String raw = done ? Vosk.result(wakeRec) : Vosk.partialResult(wakeRec);
+                        heard = text(raw, done ? "text" : "partial");
+                        if (heard.length() > 0) heardWake = heard;
+                    }
                     // strict/normal: only a finished utterance counts (partials fire on noise); sensitive: partials too.
                     // The whole phrase must be there as words, spoken loud enough.
                     boolean music = ((android.media.AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE)).isMusicActive();
@@ -243,14 +263,18 @@ final class VoiceListener {
                         phrase = hw.length >= 2 && hw.length <= 3 && (last.equals(key) || (key.equals("clock") && last.equals("o'clock")));
                     }
                     boolean counts = done || (sens == 2 && !music);
+                    if (wk != null) { // the keyword spotter decides on its own
+                        phrase = kwHit;
+                        counts = kwHit;
+                    }
                     int loud = 0;
                     for (int p : peaks) loud = Math.max(loud, p);
-                    if (done && heard.length() > 0)
+                    if (wk == null && done && heard.length() > 0)
                         logWake(heard + "  ·  loud " + loud + (phrase ? (loud >= minPeak ? "  ·  woke" : "  ·  too quiet") : ""));
-                    if (counts && phrase && loud >= minPeak) {
+                    if (counts && phrase && (wk != null || loud >= minPeak)) {
                         state = "heard the wake phrase – listening for a command";
-                        Vosk.reset(wakeRec);
-                        Vosk.reset(cmdRec);
+                        if (wakeRec != 0) Vosk.reset(wakeRec);
+                        if (cmdRec != 0) Vosk.reset(cmdRec);
                         if (freeRec != 0) Vosk.reset(freeRec);
                         free.setLength(0);
                         command = true;
@@ -267,12 +291,21 @@ final class VoiceListener {
                     continue;
                 }
                 // listening for a command
+                if (!cloud && cmdRec == 0) { // woke, but nothing can understand the command
+                    command = false;
+                    post(new Runnable() {
+                        public void run() {
+                            listener.onFailed("turn on online voice (Groq key) or download the offline speech model");
+                        }
+                    });
+                    continue;
+                }
                 if (cloud) {
                     int take = Math.min(n, recBuf.length - recN);
                     System.arraycopy(buf, 0, recBuf, recN, take);
                     recN += take;
                     for (int i = 0; i < n; i++) gbuf[i] = (short) Math.max(-32768, Math.min(32767, buf[i] * wakeGain));
-                    Vosk.acceptWaveform(cmdRec, gbuf, n); // offline result, in case there's no internet
+                    if (cmdRec != 0) Vosk.acceptWaveform(cmdRec, gbuf, n); // offline result, in case there's no internet
                     long sum = 0;
                     for (int i = 0; i < n; i++) sum += (long) buf[i] * buf[i];
                     float rms = (float) Math.sqrt(sum / (double) n);
@@ -283,9 +316,10 @@ final class VoiceListener {
                     boolean end = (spoke && now - lastVoice > 900) || now - cmdStart > 9500 || recN >= recBuf.length
                             || (!spoke && now - cmdStart > 5000);
                     if (!end) continue;
-                    final String offline = text(Vosk.finalResult(cmdRec), "text");
-                    Vosk.reset(cmdRec);
-                    Vosk.reset(wakeRec);
+                    final String offline = cmdRec != 0 ? text(Vosk.finalResult(cmdRec), "text") : "";
+                    if (cmdRec != 0) Vosk.reset(cmdRec);
+                    if (wakeRec != 0) Vosk.reset(wakeRec);
+                    if (wk != null) wk.reset();
                     command = false;
                     state = "listening for \"" + wake + "\"";
                     if (!spoke) {
@@ -339,7 +373,8 @@ final class VoiceListener {
                 lastCommand = said;
                 state = "listening for \"" + wake + "\"";
                 Vosk.reset(cmdRec);
-                Vosk.reset(wakeRec);
+                if (wakeRec != 0) Vosk.reset(wakeRec);
+                if (wk != null) wk.reset();
                 post(new Runnable() {
                     public void run() {
                         if (said.length() > 0 || freeText.length() > 0) listener.onCommand(said, freeText);
@@ -359,6 +394,7 @@ final class VoiceListener {
                 rec.release();
             }
             if (wakeRec != 0) Vosk.recognizerFree(wakeRec);
+            if (wk != null) wk.release();
             if (cmdRec != 0) Vosk.recognizerFree(cmdRec);
             if (freeRec != 0) Vosk.recognizerFree(freeRec);
         }

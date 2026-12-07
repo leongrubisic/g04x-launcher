@@ -607,14 +607,14 @@ public class MainActivity extends Activity {
         boolean voiceOn = Voice.enabled(this) && !MemoryGuard.voicePaused;
         if (!Voice.enabled(this)) VoiceListener.state = "off";
         else if (MemoryGuard.voicePaused) VoiceListener.state = "paused – low memory (comes back by itself)";
-        else if (!VoiceModel.ready(this)) VoiceListener.state = "speech model not downloaded";
+        else if (!VoiceModel.ready(this) && !CloudVoice.enabled(this)) VoiceListener.state = "speech model not downloaded (or turn on online voice)";
         ClapDetector.Listener cl = new ClapDetector.Listener() {
             public void onClaps(int count) {
                 if (standbyOn && sbFace.poke(StandbyFace.POKE_CLAP)) { /* the Eyes face flinches but doesn't wake */ }
                 clapAction(count);
             }
         };
-        if (voiceOn && VoiceModel.ready(this)) {
+        if (voiceOn && (VoiceModel.ready(this) || CloudVoice.enabled(this))) {
             voice = new VoiceListener(this, voiceListener, Prefs.clapEnabled(this) ? new ClapDetector(cl) : null,
                     VoiceListener.wakePhrase(this));
             voice.start();

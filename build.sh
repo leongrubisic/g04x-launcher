@@ -11,11 +11,11 @@ javac -source 8 -target 8 -encoding UTF-8 -Xlint:-options -bootclasspath "$JAR" 
       -d build/classes $(find src build/gen -name '*.java')
 dalvik-exchange --dex --output=build/classes.dex build/classes
 (cd build && aapt add unsigned.apk classes.dex >/dev/null)
-# Offline speech (Vosk) + our JNI bridge (native/voskjni.c, see native/build.sh)
-if [ -f lib/armeabi-v7a/libvosk.so ] && [ -f lib/armeabi-v7a/libhodinyvosk.so ]; then
+# native libraries: Vosk (offline speech) + our JNI bridge (native/voskjni.c), sherpa-onnx keyword spotting + onnxruntime
+if ls lib/armeabi-v7a/*.so >/dev/null 2>&1; then
   mkdir -p build/native/lib/armeabi-v7a
-  cp lib/armeabi-v7a/libvosk.so lib/armeabi-v7a/libhodinyvosk.so build/native/lib/armeabi-v7a/
-  (cd build/native && aapt add ../unsigned.apk lib/armeabi-v7a/libvosk.so lib/armeabi-v7a/libhodinyvosk.so >/dev/null)
+  cp lib/armeabi-v7a/*.so build/native/lib/armeabi-v7a/
+  (cd build/native && aapt add ../unsigned.apk lib/armeabi-v7a/*.so >/dev/null)
 fi
 zipalign -f 4 build/unsigned.apk build/aligned.apk
 
