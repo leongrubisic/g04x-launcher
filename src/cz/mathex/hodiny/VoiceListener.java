@@ -50,6 +50,12 @@ final class VoiceListener {
         return new java.util.ArrayList<>(wakeLog);
     }
     static volatile int level;
+
+    /** Step-by-step log of the voice start-up: logcat tag "Hodiny" and Settings → Voice. */
+    static void dbg(String s) {
+        android.util.Log.i("Hodiny", "voice: " + s);
+        logWake("· " + s);
+    }
     static volatile float gainNow = 1f;
 
     /** Microphone tuned for speech recognition (louder, cleaner on most devices), plain mic as fallback. */
@@ -173,13 +179,16 @@ final class VoiceListener {
             final int sens = Prefs.get(ctx).getInt("voice_sens", 1); // 0 strict, 1 normal, 2 sensitive
             final boolean cloud = CloudVoice.enabled(ctx); // Groq Whisper + AI understand the command
             state = "loading wake word…";
+            dbg("start: wake=\"" + wake + "\" sens=" + sens + " cloud=" + cloud + " modelReady=" + VoiceModel.ready(ctx));
             wk = Wake.create(ctx, wake, sens); // dedicated keyword spotter (null → the speech model listens for it)
+            dbg(wk != null ? "keyword spotter ready" : "keyword spotter unavailable: " + Wake.lastError);
             // the big offline speech model is only needed for offline commands, or as the wake word fallback
             boolean needVosk = wk == null || !cloud;
             if (needVosk) state = "loading speech model…";
             if (needVosk && !Vosk.load()) state = "error: speech library failed to load";
             final long m = needVosk && Vosk.load() && VoiceModel.ready(ctx) ? model(ctx) : 0;
             if (needVosk && Vosk.load() && m == 0) state = "error: speech model failed to load (download it or check memory)";
+            dbg("speech model: needed=" + needVosk + " loaded=" + (m != 0));
             if (m == 0 && wk == null) {
                 post(new Runnable() {
                     public void run() {
@@ -207,6 +216,7 @@ final class VoiceListener {
                 return;
             }
             rec.startRecording();
+            dbg("microphone open (" + micSource + "), listening");
             state = "listening for \"" + wake + "\"";
             final int minPeak = sens == 0 ? 3000 : sens == 1 ? 1200 : 0;
             final String[] wakeWords = wake.split(" ");
@@ -450,6 +460,7 @@ final class VoiceListener {
             android.util.Log.e("Hodiny", "voice loop crashed", t);
             logWake("voice error: " + t);
         } finally {
+            dbg("stopped (running=" + running + ")");
             if (state.startsWith("listening") || state.startsWith("heard")) state = "stopped";
             if (rec != null) {
                 try {

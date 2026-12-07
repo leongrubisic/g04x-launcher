@@ -94,7 +94,8 @@ final class Wake {
             lastError = null;
             return w;
         } catch (Throwable t) {
-            lastError = "keyword spotter: " + t.getMessage();
+            lastError = "keyword spotter: " + t;
+            android.util.Log.e("Hodiny", "keyword spotter failed to start", t);
             return null;
         }
     }
