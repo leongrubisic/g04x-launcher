@@ -1,6 +1,9 @@
 package cz.mathex.hodiny;
 
 import android.app.Activity;
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -34,9 +37,13 @@ public class RingActivity extends Activity {
         getWindow().setAttributes(lp);
 
         Ui.loadFonts(this);
+        // full screen: a slowly breathing warm light, the time, and two big buttons
+        android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
+        frame.setBackgroundColor(0xFF120C08);
+        frame.addView(new Glow(this), new android.widget.FrameLayout.LayoutParams(-1, -1));
         LinearLayout root = Ui.box(this, true);
-        root.setBackgroundColor(Ui.BG);
-        root.setPadding(Ui.px(this, .067f), Ui.px(this, .0625f), Ui.px(this, .067f), Ui.px(this, .058f));
+        root.setPadding(Ui.px(this, .05f), Ui.px(this, .04f), Ui.px(this, .05f), Ui.px(this, .05f));
+        frame.addView(root, new android.widget.FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout center = Ui.box(this, true);
         center.setGravity(Gravity.CENTER);
@@ -44,81 +51,79 @@ public class RingActivity extends Activity {
 
         LinearLayout chip = Ui.box(this, false);
         chip.setGravity(Gravity.CENTER_VERTICAL);
-        chip.setBackground(Ui.round(Ui.AMBER_BG, Ui.px(this, .5f)));
-        chip.setPadding(Ui.px(this, .033f), Ui.px(this, .015f), Ui.px(this, .033f), Ui.px(this, .015f));
-        android.widget.ImageView bell = Ui.icon(this, R.drawable.ic_alarm, Ui.AMBER, .042f);
+        android.widget.ImageView bell = Ui.icon(this, R.drawable.ic_alarm, Ui.AMBER, .06f);
         chip.addView(bell);
-        // the bell shakes
         android.animation.ObjectAnimator wob = android.animation.ObjectAnimator.ofFloat(bell, "rotation",
                 0, -18, 16, -12, 8, 0, 0, 0);
         wob.setDuration(1100);
         wob.setRepeatCount(android.animation.ValueAnimator.INFINITE);
         wob.start();
-        TextView cl = Ui.text(this, "Alarm", .035f, Ui.AMBER);
+        TextView cl = Ui.text(this, "Alarm", .05f, Ui.AMBER);
         cl.setTypeface(Ui.medium());
-        chip.addView(cl, Ui.left(this, .02f));
+        chip.addView(cl, Ui.left(this, .025f));
         center.addView(chip, new LinearLayout.LayoutParams(-2, -2));
 
         Calendar c = Calendar.getInstance();
         TextView time = Ui.text(this, c.get(Calendar.HOUR_OF_DAY) + ":"
-                + (c.get(Calendar.MINUTE) < 10 ? "0" : "") + c.get(Calendar.MINUTE), .41f, Ui.INK);
+                + (c.get(Calendar.MINUTE) < 10 ? "0" : "") + c.get(Calendar.MINUTE), .36f, 0xFFFFF4E6);
         time.setTypeface(Ui.display());
         time.setLetterSpacing(-0.04f);
-        // circles pulse behind the time
-        android.widget.FrameLayout tf = new android.widget.FrameLayout(this);
-        tf.addView(new Pulse(this), new android.widget.FrameLayout.LayoutParams(-1, -1));
         time.setGravity(Gravity.CENTER);
-        tf.addView(time, new android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
-        center.addView(tf, new LinearLayout.LayoutParams(-1, -2));
-        android.animation.ObjectAnimator sx = android.animation.ObjectAnimator.ofFloat(time, "scaleX", 1f, 1.035f, 1f);
-        android.animation.ObjectAnimator sy = android.animation.ObjectAnimator.ofFloat(time, "scaleY", 1f, 1.035f, 1f);
-        for (android.animation.ObjectAnimator o : new android.animation.ObjectAnimator[]{sx, sy}) {
-            o.setDuration(1100);
-            o.setRepeatCount(android.animation.ValueAnimator.INFINITE);
-            o.start();
-        }
+        center.addView(time, new LinearLayout.LayoutParams(-1, -2));
 
-        // the whole screen is the snooze button; holding it stops the alarm
-        TextView hint = Ui.text(this, "Tap anywhere to snooze " + Alarms.SNOOZE_MIN + " min  ·  hold to stop", .05f, Ui.SOFT);
-        hint.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(-1, -2);
-        hl.topMargin = Ui.px(this, .03f);
-        root.addView(hint, hl);
-        final View bar = new View(this);
-        bar.setBackgroundColor(Ui.AMBER);
-        bar.setPivotX(0);
-        bar.setScaleX(0);
-        LinearLayout.LayoutParams barl = new LinearLayout.LayoutParams(-1, Ui.px(this, .02f));
-        barl.topMargin = Ui.px(this, .03f);
-        root.addView(bar, barl);
-        final long holdMs = 1200;
-        final Runnable stopNow = new Runnable() {
-            public void run() {
-                held = true;
-                dismiss();
-            }
-        };
-        root.setOnTouchListener(new View.OnTouchListener() {
-            public boolean onTouch(View v, android.view.MotionEvent e) {
-                switch (e.getActionMasked()) {
-                    case android.view.MotionEvent.ACTION_DOWN:
-                        held = false;
-                        h.postDelayed(stopNow, holdMs);
-                        bar.animate().scaleX(1f).setDuration(holdMs).start();
-                        return true;
-                    case android.view.MotionEvent.ACTION_UP:
-                    case android.view.MotionEvent.ACTION_CANCEL:
-                        h.removeCallbacks(stopNow);
-                        bar.animate().cancel();
-                        bar.setScaleX(0);
-                        if (!held && e.getActionMasked() == android.view.MotionEvent.ACTION_UP) snooze();
-                        return true;
-                }
-                return true;
+        // two large buttons: Snooze (big, amber) and Stop
+        LinearLayout buttons = Ui.box(this, false);
+        TextView snoozeB = bigButton("Snooze\n" + Alarms.SNOOZE_MIN + " min", Ui.AMBER, 0xFF1B1206);
+        TextView stopB = bigButton("Stop", 0xFF2A2520, 0xFFFFF4E6);
+        snoozeB.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                snooze();
             }
         });
+        stopB.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                dismiss();
+            }
+        });
+        buttons.addView(snoozeB, Ui.lp(0, -1, 1.25f));
+        LinearLayout.LayoutParams sl = Ui.lp(0, -1, 1f);
+        sl.leftMargin = Ui.px(this, .04f);
+        buttons.addView(stopB, sl);
+        root.addView(buttons, new LinearLayout.LayoutParams(-1, Ui.px(this, .36f)));
 
-        setContentView(root);
+        setContentView(frame);
+    }
+
+    private TextView bigButton(String label, int bg, int fg) {
+        TextView b = Ui.text(this, label, .085f, fg);
+        b.setTypeface(Ui.medium());
+        b.setGravity(Gravity.CENTER);
+        b.setBackground(Ui.round(bg, Ui.px(this, .06f)));
+        b.setLineSpacing(0, .9f);
+        return b;
+    }
+
+    /** A warm light that slowly swells and fades behind everything. */
+    private static final class Glow extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final long t0 = android.os.SystemClock.uptimeMillis();
+
+        Glow(Context c) {
+            super(c);
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float t = (android.os.SystemClock.uptimeMillis() - t0) / 1000f;
+            float breath = .5f + .5f * (float) Math.sin(t * 2 * Math.PI / 3.2);
+            float w = getWidth(), h = getHeight();
+            float r = Math.max(w, h) * (.55f + .15f * breath);
+            int core = Ui.mix(0x66FF9A3C, 0xAAFFB45C, breath);
+            p.setShader(new android.graphics.RadialGradient(w / 2, h * .42f, r, new int[]{core, 0x33FF6A20, 0x00120C08},
+                    new float[]{0f, .55f, 1f}, android.graphics.Shader.TileMode.CLAMP));
+            c.drawRect(0, 0, w, h, p);
+            postInvalidateDelayed(40);
+        }
     }
 
     private final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());

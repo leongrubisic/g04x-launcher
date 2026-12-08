@@ -91,6 +91,12 @@ public class RingService extends Service {
     @SuppressWarnings("deprecation")
     private void foreground() {
         Intent open = new Intent(this, RingActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        // open the full alarm screen directly: with the screen on, Android would only show the
+        // notification as a small banner (allowed because Hodiny may draw over other apps)
+        try {
+            startActivity(open);
+        } catch (Exception ignored) {
+        }
         PendingIntent openPi = PendingIntent.getActivity(this, 20, open, PendingIntent.FLAG_UPDATE_CURRENT);
         PendingIntent snoozePi = PendingIntent.getService(this, 21,
                 new Intent(this, RingService.class).setAction(SNOOZE), PendingIntent.FLAG_UPDATE_CURRENT);
