@@ -48,36 +48,6 @@ public class AlarmsActivity extends BaseActivity {
     private void render() {
         list.removeAllViews();
         renderAlarms();
-        addTestTile();
-    }
-
-    /** "Try in 1 min": goes through the whole alarm path including the sound – for peace of mind. */
-    private void addTestTile() {
-        LinearLayout t = Ui.box(this, false);
-        t.setGravity(Gravity.CENTER_VERTICAL);
-        t.setBackground(Ui.tile(this, Ui.TILE, .04f));
-        int p = Ui.px(this, .04f);
-        t.setPadding(p, p * 2 / 3, p, p * 2 / 3);
-        t.addView(Ui.icon(this, R.drawable.ic_alarm, Ui.TEAL, .05f));
-        LinearLayout tx = Ui.box(this, true);
-        TextView n = Ui.text(this, "Test alarm in 1 minute", .042f, Ui.INK);
-        n.setTypeface(Ui.medium());
-        tx.addView(n);
-        tx.addView(Ui.text(this, "checks scheduling, sound and the alarm screen", .032f, Ui.DIM), Ui.top(this, .008f));
-        LinearLayout.LayoutParams tl = Ui.lp(0, -2, 1f);
-        tl.leftMargin = Ui.px(this, .03f);
-        t.addView(tx, tl);
-        t.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                long at = Alarms.test(AlarmsActivity.this, 60);
-                Toast.makeText(AlarmsActivity.this, "Test alarm rings at " + fmt(at) + " – you can go to the home screen",
-                        Toast.LENGTH_LONG).show();
-                render();
-            }
-        });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = Ui.px(this, .045f);
-        list.addView(t, lp);
     }
 
     private void renderAlarms() {
