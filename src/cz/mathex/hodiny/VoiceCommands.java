@@ -10,13 +10,14 @@ import java.util.Map;
 final class VoiceCommands {
     enum Type {
         TIME, WEATHER, ALARM_SET, ALARM_QUERY, ALARM_CANCEL, TIMER, STOP, PLAY_RADIO, PLAY_MUSIC, PAUSE, NEXT, PREVIOUS,
-        SLEEP_TIMER, SEA, MORNING, VOLUME, STANDBY, SHOW_CALENDAR, SHOW_WEATHER, SHOW_HOME, CALENDAR_NEXT, THANKS, UNKNOWN
+        SLEEP_TIMER, SEA, MORNING, VOLUME, STANDBY, SHOW_CALENDAR, SHOW_WEATHER, SHOW_HOME, SHOW_ALARMS, TIMER_QUERY, TIMER_CANCEL, CALENDAR_NEXT, THANKS, UNKNOWN
     }
 
     static final class Command {
         Type type = Type.UNKNOWN;
         int hour = -1, minute = -1, days;  // ALARM_SET
         int seconds;                       // TIMER, SLEEP_TIMER (0 = cancel)
+        String label = "";                // ALARM_SET, TIMER: optional name
         int dayOffset;                     // WEATHER: 0 today, 1 tomorrow
         int volume = -1, volumeStep;       // VOLUME: absolute 0..10, or a step
         String heard = "";
@@ -191,7 +192,15 @@ final class VoiceCommands {
             if (c.seconds == 0 && !has(t, "cancel", "delete", "remove", "off", "stop")) c.type = Type.UNKNOWN;
             return c;
         }
-        if (has(t, "timer")) {
+        if (has(t, "timer", "timers")) {
+            if (has(t, "cancel", "delete", "remove", "stop") || phrase(t, "turn off")) {
+                c.type = Type.TIMER_CANCEL;
+                return c;
+            }
+            if (phrase(t, "how long") || phrase(t, "how much") || has(t, "left", "remaining")) {
+                c.type = Type.TIMER_QUERY;
+                return c;
+            }
             c.seconds = duration(t);
             c.type = c.seconds > 0 ? Type.TIMER : Type.UNKNOWN;
             return c;
@@ -218,6 +227,7 @@ final class VoiceCommands {
         if (has(t, "show")) {
             if (has(t, "calendar", "agenda", "events")) c.type = Type.SHOW_CALENDAR;
             else if (has(t, "weather", "forecast")) c.type = Type.SHOW_WEATHER;
+            else if (has(t, "alarms", "timers")) c.type = Type.SHOW_ALARMS;
             else if (has(t, "home", "clock")) c.type = Type.SHOW_HOME;
             if (c.type != Type.UNKNOWN) return c;
         }

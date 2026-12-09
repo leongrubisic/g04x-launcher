@@ -70,6 +70,7 @@ final class Voice {
                     al.minute = c.minute;
                     al.days = c.days;
                     al.on = true;
+                    if (c.label != null) al.label = c.label;
                     all.add(al);
                     Alarms.save(a, all);
                     a.voiceRefresh();
@@ -102,9 +103,31 @@ final class Voice {
                     return say("Turned off the " + pick.timeText() + " alarm.");
                 }
                 case TIMER: {
-                    Alarms.test(a, c.seconds);
+                    Timers.Timer tm = Timers.add(a, c.seconds, c.label);
+                    if (tm == null) return say("There are too many timers running.");
                     a.voiceRefresh();
-                    return say("Timer set for " + duration(c.seconds) + ".");
+                    String nm = tm.label.length() > 0 ? " " + tm.label + " timer" : " timer";
+                    return new String[]{"⏱ " + Timers.clock(c.seconds * 1000L) + (tm.label.length() > 0 ? "  " + tm.label : ""),
+                            "OK," + nm + " for " + Timers.spoken(c.seconds) + "."};
+                }
+                case TIMER_QUERY: {
+                    java.util.List<Timers.Timer> ts = Timers.load(a);
+                    if (ts.isEmpty()) return say("There are no timers running.");
+                    long now = System.currentTimeMillis();
+                    StringBuilder b = new StringBuilder();
+                    for (Timers.Timer t : ts) {
+                        if (b.length() > 0) b.append(", ");
+                        int sec = (int) ((t.remaining(now) + 999) / 1000);
+                        b.append(Timers.spoken(sec)).append(" left on ").append(t.label.length() > 0 ? "the " + t.label + " timer" : "the timer");
+                        if (!t.running) b.append(", paused");
+                    }
+                    return say(Character.toUpperCase(b.charAt(0)) + b.substring(1) + ".");
+                }
+                case TIMER_CANCEL: {
+                    int n = Timers.load(a).size();
+                    Timers.cancelAll(a);
+                    a.voiceRefresh();
+                    return say(n == 0 ? "There are no timers running." : n == 1 ? "Timer cancelled." : "All timers cancelled.");
                 }
                 case STOP:
                     Music.stopAll(a);
@@ -156,6 +179,7 @@ final class Voice {
                     return say("Good night.");
                 case SHOW_CALENDAR:
                 case SHOW_WEATHER:
+                case SHOW_ALARMS:
                 case SHOW_HOME:
                     a.voiceUi(c.type);
                     return show("OK");

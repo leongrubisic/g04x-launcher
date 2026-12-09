@@ -166,6 +166,7 @@ public class MainActivity extends Activity {
         pager.addView(main);
         pager.addView(pages.calendarPage());
         pager.addView(pages.weatherPage());
+        pager.addView(pages.alarmsPage());
         root.addView(pager, new FrameLayout.LayoutParams(-1, -1));
 
         // --- top row: clock left, weather right
@@ -210,6 +211,21 @@ public class MainActivity extends Activity {
             }
         });
         left.addView(alarmPill, Ui.top(this, .025f));
+
+        // running timer: countdown under the alarm, tap → Timers
+        timerPill = Ui.text(this, "", .04f, Ui.AMBER);
+        timerPill.setTypeface(Ui.medium());
+        timerPill.setSingleLine(true);
+        timerPill.setEllipsize(TextUtils.TruncateAt.END);
+        timerPill.setBackground(Ui.tile(this, Ui.AMBER_BG, .033f));
+        timerPill.setPadding(px(.03f), px(.018f), px(.033f), px(.018f));
+        timerPill.setVisibility(View.GONE);
+        timerPill.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                startActivity(new Intent(MainActivity.this, AlarmsActivity.class).putExtra("tab", "timers"));
+            }
+        });
+        left.addView(timerPill, Ui.top(this, .015f));
 
         // weather card
         LinearLayout wCard = Ui.box(this, true);
@@ -849,6 +865,10 @@ public class MainActivity extends Activity {
                 if (standbyOn) setStandby(false);
                 pager.setPage(2, true);
                 return true;
+            case SHOW_ALARMS:
+                if (standbyOn) setStandby(false);
+                pager.setPage(3, true);
+                return true;
             case STOP:
                 if (mc != null && isPlaying(mc)) mc.getTransportControls().pause();
                 return true;
@@ -1162,6 +1182,8 @@ public class MainActivity extends Activity {
             if (now - Prefs.get(MainActivity.this).getLong("weather_ts", 0) > WEATHER_EVERY) loadWeather();
             if (!standbyOn && hasWindowFocus() && standbyIdle() > 0 && now - lastTouch > standbyIdle()
                         && (pager == null || pager.page() == 0)) setStandby(true); // calendar/weather pages stay until swiped back
+            pages.tickAlarms();
+            updateTimerPill(now);
             updateSunrise(now);
             if (standbyOn) {
                 long dimAfter = Prefs.get(MainActivity.this).getInt("night_dim_sec", 30) * 1000L;
@@ -1420,6 +1442,32 @@ public class MainActivity extends Activity {
         if (min >= 48 * 60) return "in " + (min / (24 * 60)) + " days";
         if (min >= 60) return "in " + (min / 60) + " h" + (min % 60 > 0 ? " " + (min % 60) + " min" : "");
         return "in " + min + " min";
+    }
+
+    private TextView timerPill;
+
+    /** Countdown of the nearest timer on the home screen and the small standby line. */
+    private void updateTimerPill(long now) {
+        if (timerPill == null) return;
+        java.util.List<Timers.Timer> all = Timers.load(this);
+        Timers.Timer t = null;
+        for (Timers.Timer x : all) if (x.running && (t == null || x.end < t.end)) t = x;
+        if (t == null && !all.isEmpty()) t = all.get(0);
+        if (t == null) {
+            if (timerPill.getVisibility() != View.GONE) {
+                timerPill.setVisibility(View.GONE);
+                updateAlarm();
+            }
+            return;
+        }
+        String txt = "⏱  " + Timers.clock(t.remaining(now)) + "  " + t.title() + (t.running ? "" : " (paused)")
+                + (all.size() > 1 ? "  +" + (all.size() - 1) : "");
+        timerPill.setText(txt);
+        timerPill.setVisibility(View.VISIBLE);
+        if (standbyOn && sbSmallAlarm != null) {
+            sbSmallAlarm.setText(txt.replace("  ", " "));
+            sbSmallAlarm.setVisibility(View.VISIBLE);
+        }
     }
 
     private void updateAlarm() {

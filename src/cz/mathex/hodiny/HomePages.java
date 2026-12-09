@@ -899,4 +899,175 @@ final class HomePages {
             return s;
         }
     }
+
+    // ================================================================== alarms & timers page
+    private LinearLayout alList;
+    private TextView alSub;
+    private final List<TextView> tCount = new ArrayList<>();
+    private final List<Integer> tIds = new ArrayList<>();
+    private String alShape = "";
+
+    View alarmsPage() {
+        TextView[] sub = new TextView[1];
+        LinearLayout p = page("Alarms", sub);
+        alSub = sub[0];
+        ScrollView sv = new ScrollView(a);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        alList = Ui.box(a, true);
+        sv.addView(alList);
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, 0, 1f);
+        bl.topMargin = px(.02f);
+        p.addView(sv, bl);
+        LinearLayout btns = Ui.box(a, false);
+        btns.addView(pageButton("+  Alarm", Ui.AMBER, Ui.ON_AMBER, new View.OnClickListener() {
+            public void onClick(View v) {
+                a.startActivity(new android.content.Intent(a, AlarmEditActivity.class).putExtra("id", -1));
+            }
+        }), Ui.lp(0, -1, 1f));
+        LinearLayout.LayoutParams tl = Ui.lp(0, -1, 1f);
+        tl.leftMargin = px(.025f);
+        btns.addView(pageButton("⏱  Timers", Ui.TILE, Ui.INK, new View.OnClickListener() {
+            public void onClick(View v) {
+                a.startActivity(new android.content.Intent(a, AlarmsActivity.class).putExtra("tab", "timers"));
+            }
+        }), tl);
+        LinearLayout.LayoutParams bb = new LinearLayout.LayoutParams(-1, px(.11f));
+        bb.topMargin = px(.02f);
+        p.addView(btns, bb);
+        refreshAlarms();
+        return p;
+    }
+
+    private TextView pageButton(String label, int bg, int fg, View.OnClickListener l) {
+        TextView t = Ui.text(a, label, .042f, fg);
+        t.setTypeface(Ui.medium());
+        t.setGravity(Gravity.CENTER);
+        t.setBackground(Ui.tile(a, bg, .04f));
+        t.setOnClickListener(l);
+        return t;
+    }
+
+    private String alarmShape() {
+        StringBuilder b = new StringBuilder();
+        for (Timers.Timer t : Timers.load(a)) b.append('t').append(t.id).append(t.running).append(t.total);
+        b.append(a.getSharedPreferences("alarms", android.content.Context.MODE_PRIVATE).getString("list", ""));
+        b.append(Calendar.getInstance().get(Calendar.MINUTE)); // "in 3 h 12 min" stays current
+        return b.toString();
+    }
+
+    /** Every second: countdowns; rebuilt when alarms or timers change. */
+    void tickAlarms() {
+        if (alList == null) return;
+        if (!alarmShape().equals(alShape)) {
+            refreshAlarms();
+            return;
+        }
+        List<Timers.Timer> all = Timers.load(a);
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < tCount.size(); i++) {
+            Timers.Timer t = Timers.find(all, tIds.get(i));
+            if (t != null) tCount.get(i).setText(Timers.clock(t.remaining(now)));
+        }
+    }
+
+    void refreshAlarms() {
+        if (alList == null) return;
+        alShape = alarmShape();
+        alList.removeAllViews();
+        tCount.clear();
+        tIds.clear();
+        long now = System.currentTimeMillis();
+        for (final Timers.Timer t : Timers.load(a)) {
+            LinearLayout row = Ui.box(a, false);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setBackground(Ui.tile(a, t.running ? Ui.AMBER_BG : Ui.TILE, .035f));
+            row.setPadding(px(.035f), px(.018f), px(.025f), px(.018f));
+            row.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    a.startActivity(new android.content.Intent(a, AlarmsActivity.class).putExtra("tab", "timers"));
+                }
+            });
+            TextView ic = Ui.text(a, "⏱", .05f, Ui.AMBER);
+            row.addView(ic);
+            TextView cd = Ui.text(a, Timers.clock(t.remaining(now)), .07f, t.running ? Ui.AMBER : Ui.DIM);
+            cd.setTypeface(Ui.medium());
+            row.addView(cd, Ui.left(a, .025f));
+            tCount.add(cd);
+            tIds.add(t.id);
+            TextView name = Ui.text(a, t.title() + (t.running ? "" : " · paused"), .04f, Ui.DIM);
+            name.setSingleLine(true);
+            name.setEllipsize(TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams nl = Ui.lp(0, -2, 1f);
+            nl.leftMargin = px(.03f);
+            row.addView(name, nl);
+            TextView x = Ui.text(a, "✕", .045f, Ui.DIM);
+            x.setGravity(Gravity.CENTER);
+            x.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    Timers.cancel(a, t.id);
+                    refreshAlarms();
+                }
+            });
+            row.addView(x, new LinearLayout.LayoutParams(px(.09f), px(.08f)));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.bottomMargin = px(.015f);
+            alList.addView(row, lp);
+        }
+        List<Alarms.Alarm> alarms = Alarms.load(a);
+        long next = Alarms.nextReal(a);
+        alSub.setText(next > 0 ? "next " + inText(next - now) : alarms.isEmpty() ? "" : "all off");
+        if (alarms.isEmpty()) {
+            TextView t = Ui.text(a, "No alarms yet.", .045f, Ui.DIM);
+            t.setPadding(0, px(.04f), 0, 0);
+            alList.addView(t);
+            return;
+        }
+        for (final Alarms.Alarm al : alarms) {
+            LinearLayout row = Ui.box(a, false);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setBackground(Ui.tile(a, Ui.TILE, .035f));
+            row.setPadding(px(.035f), px(.012f), px(.02f), px(.012f));
+            row.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    a.startActivity(new android.content.Intent(a, AlarmEditActivity.class).putExtra("id", al.id));
+                }
+            });
+            TextView time = Ui.text(a, al.timeText(), .075f, al.on ? Ui.INK : Ui.FAINT);
+            time.setTypeface(Ui.light());
+            row.addView(time, new LinearLayout.LayoutParams(px(.2f), -2));
+            LinearLayout txt = Ui.box(a, true);
+            TextView l1 = Ui.text(a, AlarmsActivity.details(a, al), .038f, al.on ? Ui.SOFT : Ui.FAINT);
+            l1.setSingleLine(true);
+            l1.setEllipsize(TextUtils.TruncateAt.END);
+            txt.addView(l1);
+            long nt = Alarms.nextTrigger(al, now);
+            if (al.on && nt > 0) txt.addView(Ui.text(a, "rings " + inText(nt - now), .032f, Ui.AMBER_SOFT));
+            LinearLayout.LayoutParams xl = Ui.lp(0, -2, 1f);
+            xl.leftMargin = px(.02f);
+            row.addView(txt, xl);
+            TextView sw = Ui.text(a, al.on ? "ON" : "OFF", .036f, al.on ? Ui.ON_AMBER : Ui.DIM);
+            sw.setTypeface(Ui.medium());
+            sw.setGravity(Gravity.CENTER);
+            sw.setBackground(Ui.round(al.on ? Ui.AMBER : Ui.TILE_PRESSED, px(.05f)));
+            sw.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    AlarmsActivity.toggle(a, al.id);
+                    refreshAlarms();
+                    a.voiceRefresh();
+                }
+            });
+            row.addView(sw, new LinearLayout.LayoutParams(px(.15f), px(.085f)));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.bottomMargin = px(.015f);
+            alList.addView(row, lp);
+        }
+    }
+
+    private static String inText(long ms) {
+        long min = (ms + 59999) / 60000;
+        if (min >= 48 * 60) return "in " + (min / (24 * 60)) + " days";
+        if (min >= 60) return "in " + (min / 60) + " h" + (min % 60 > 0 ? " " + (min % 60) + " min" : "");
+        return "in " + min + " min";
+    }
 }

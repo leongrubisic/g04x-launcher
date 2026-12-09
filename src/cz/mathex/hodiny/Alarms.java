@@ -26,6 +26,19 @@ final class Alarms {
     static final class Alarm {
         int id, hour, minute, days; // days: bit 0 = Monday … bit 6 = Sunday, 0 = one-time
         boolean on = true;
+        String label = "";   // title shown when it rings ("" = "Alarm")
+        String sound = "";   // AlarmSounds id ("" = the default from Settings → Alarm)
+        int volume = -1;     // % (-1 = default)
+        int snooze = 0;      // minutes (0 = default 9)
+        int fade = -1;       // gentle start in seconds (-1 = default)
+
+        String title() {
+            return label == null || label.trim().length() == 0 ? "Alarm" : label.trim();
+        }
+
+        int snoozeMin() {
+            return snooze > 0 ? snooze : SNOOZE_MIN;
+        }
 
         String daysText() {
             if (days == 0) return "once";
@@ -65,6 +78,11 @@ final class Alarms {
                 a.minute = o.getInt("m");
                 a.days = o.optInt("d", 0);
                 a.on = o.optBoolean("on", true);
+                a.label = o.optString("l", "");
+                a.sound = o.optString("s", "");
+                a.volume = o.optInt("v", -1);
+                a.snooze = o.optInt("sn", 0);
+                a.fade = o.optInt("f", -1);
                 out.add(a);
             }
         } catch (Exception ignored) {
@@ -81,7 +99,9 @@ final class Alarms {
         JSONArray arr = new JSONArray();
         try {
             for (Alarm a : list) {
-                arr.put(new JSONObject().put("id", a.id).put("h", a.hour).put("m", a.minute).put("d", a.days).put("on", a.on));
+                arr.put(new JSONObject().put("id", a.id).put("h", a.hour).put("m", a.minute).put("d", a.days).put("on", a.on)
+                        .put("l", a.label == null ? "" : a.label).put("s", a.sound == null ? "" : a.sound)
+                        .put("v", a.volume).put("sn", a.snooze).put("f", a.fade));
             }
         } catch (Exception ignored) {
         }
@@ -138,8 +158,15 @@ final class Alarms {
         return sp(c).getInt("snooze_of", 0);
     }
 
+    /** The alarm that is ringing (also through a snooze), or null for a test. */
+    static Alarm byId(Context c, int id) {
+        return id > 0 ? find(load(c), id) : null;
+    }
+
     static void snooze(Context c, int alarmId) {
-        sp(c).edit().putLong("snooze", System.currentTimeMillis() + SNOOZE_MIN * 60000L)
+        Alarm a = byId(c, alarmId);
+        int min = a != null ? a.snoozeMin() : SNOOZE_MIN;
+        sp(c).edit().putLong("snooze", System.currentTimeMillis() + min * 60000L)
                 .putInt("snooze_of", alarmId).apply();
         schedule(c);
     }

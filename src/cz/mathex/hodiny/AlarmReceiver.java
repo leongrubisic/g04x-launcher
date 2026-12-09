@@ -17,8 +17,14 @@ public class AlarmReceiver extends BroadcastReceiver {
             return;
         }
         if ("cz.mathex.hodiny.SUNRISE".equals(i.getAction())) return; // light removed
+        if (Timers.FIRE.equals(i.getAction())) {
+            Timers.Timer t = Timers.finish(c, i.getIntExtra("timer", 0));
+            if (t != null) RingService.startTimer(c, t.title());
+            return;
+        }
         if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction())) {
             Alarms.schedule(c);
+            Timers.reschedule(c);
             // after an update Android leaves you in the app switcher: open the home screen again
             // (allowed from the background because Hodiny may draw over other apps)
             try {
@@ -29,6 +35,7 @@ public class AlarmReceiver extends BroadcastReceiver {
         }
         if (!"cz.mathex.hodiny.FIRE".equals(i.getAction())) {
             Alarms.schedule(c);
+            if (Intent.ACTION_BOOT_COMPLETED.equals(i.getAction())) Timers.reschedule(c);
             return;
         }
         int id = i.getIntExtra("id", 0);

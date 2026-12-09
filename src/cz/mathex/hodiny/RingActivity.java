@@ -21,6 +21,16 @@ import java.util.Calendar;
 public class RingActivity extends Activity {
     private int alarmId;
     private boolean sent;
+    private TextView titleView;
+
+    /** A second alarm or timer went off while this one rings. */
+    void refreshTitle() {
+        runOnUiThread(new Runnable() {
+            public void run() {
+                if (titleView != null) titleView.setText(RingService.title);
+            }
+        });
+    }
 
     @Override
     protected void onCreate(Bundle b) {
@@ -58,7 +68,10 @@ public class RingActivity extends Activity {
         wob.setDuration(1100);
         wob.setRepeatCount(android.animation.ValueAnimator.INFINITE);
         wob.start();
-        TextView cl = Ui.text(this, "Alarm", .05f, Ui.AMBER);
+        TextView cl = Ui.text(this, RingService.title, .05f, Ui.AMBER);
+        cl.setSingleLine(true);
+        cl.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        titleView = cl;
         cl.setTypeface(Ui.medium());
         chip.addView(cl, Ui.left(this, .025f));
         center.addView(chip, new LinearLayout.LayoutParams(-2, -2));
@@ -73,7 +86,7 @@ public class RingActivity extends Activity {
 
         // two large buttons: Snooze (big, amber) and Stop
         LinearLayout buttons = Ui.box(this, false);
-        TextView snoozeB = bigButton("Snooze\n" + Alarms.SNOOZE_MIN + " min", Ui.AMBER, 0xFF1B1206);
+        TextView snoozeB = bigButton(RingService.snoozeLabel(this), Ui.AMBER, 0xFF1B1206);
         TextView stopB = bigButton("Stop", 0xFF2A2520, 0xFFFFF4E6);
         snoozeB.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {

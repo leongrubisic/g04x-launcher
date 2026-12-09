@@ -132,15 +132,16 @@ final class CloudVoice {
             "Reply with ONE line of JSON and nothing else. Pick the action that fits what the user said:\n"
                     + "{\"action\":\"time\"}\n"
                     + "{\"action\":\"weather\",\"day\":0}   (0 today, 1 tomorrow, up to 6)\n"
-                    + "{\"action\":\"alarm_set\",\"hour\":7,\"minute\":30,\"days\":\"once|weekdays|weekend|daily|mon,tue,...\"}\n"
+                    + "{\"action\":\"alarm_set\",\"hour\":7,\"minute\":30,\"days\":\"once|weekdays|weekend|daily|mon,tue,...\",\"name\":\"\"}  (name only if the user gives one, e.g. \"work\")\n"
                     + "{\"action\":\"alarm_query\"}  {\"action\":\"alarm_cancel\"}\n"
-                    + "{\"action\":\"timer\",\"seconds\":600}\n"
+                    + "{\"action\":\"timer\",\"seconds\":600,\"name\":\"\"}  (name if given, e.g. \"pasta\")\n"
+                    + "{\"action\":\"timer_query\"}  (how long is left)   {\"action\":\"timer_cancel\"}\n"
                     + "{\"action\":\"stop\"}  (stop the alarm/timer/radio/music)   {\"action\":\"pause\"}  {\"action\":\"next\"}  {\"action\":\"previous\"}\n"
                     + "{\"action\":\"radio\"}  {\"action\":\"music\"}\n"
                     + "{\"action\":\"sleep_timer\",\"minutes\":30}   (0 cancels)\n"
                     + "{\"action\":\"volume\",\"level\":5}  (0-10)  or  {\"action\":\"volume\",\"step\":2} / {\"action\":\"volume\",\"step\":-2}\n"
                     + "{\"action\":\"standby\"}  (good night, go to sleep)\n"
-                    + "{\"action\":\"show\",\"page\":\"calendar|weather|home\"}\n"
+                    + "{\"action\":\"show\",\"page\":\"calendar|weather|alarms|home\"}\n"
                     + "{\"action\":\"calendar_next\"}  (what's next on my calendar)\n"
                     + "{\"action\":\"sea\"}  (sea, waves, wind, bura)\n"
                     + "{\"action\":\"morning\"}  (good morning, daily summary)\n"
@@ -174,13 +175,17 @@ final class CloudVoice {
                     cmd.hour = Math.max(0, Math.min(23, o.optInt("hour", 7)));
                     cmd.minute = Math.max(0, Math.min(59, o.optInt("minute", 0)));
                     cmd.days = days(o.optString("days", "once"));
+                    cmd.label = o.optString("name", "");
                     break;
                 case "alarm_query": cmd.type = VoiceCommands.Type.ALARM_QUERY; break;
                 case "alarm_cancel": cmd.type = VoiceCommands.Type.ALARM_CANCEL; break;
                 case "timer":
                     cmd.type = VoiceCommands.Type.TIMER;
                     cmd.seconds = Math.max(1, o.optInt("seconds", 60));
+                    cmd.label = o.optString("name", "");
                     break;
+                case "timer_query": cmd.type = VoiceCommands.Type.TIMER_QUERY; break;
+                case "timer_cancel": cmd.type = VoiceCommands.Type.TIMER_CANCEL; break;
                 case "stop": cmd.type = VoiceCommands.Type.STOP; break;
                 case "pause": cmd.type = VoiceCommands.Type.PAUSE; break;
                 case "next": cmd.type = VoiceCommands.Type.NEXT; break;
@@ -200,7 +205,8 @@ final class CloudVoice {
                 case "show": {
                     String p = o.optString("page");
                     cmd.type = p.equals("calendar") ? VoiceCommands.Type.SHOW_CALENDAR
-                            : p.equals("weather") ? VoiceCommands.Type.SHOW_WEATHER : VoiceCommands.Type.SHOW_HOME;
+                            : p.equals("weather") ? VoiceCommands.Type.SHOW_WEATHER
+                            : p.equals("alarms") ? VoiceCommands.Type.SHOW_ALARMS : VoiceCommands.Type.SHOW_HOME;
                     break;
                 }
                 case "calendar_next": cmd.type = VoiceCommands.Type.CALENDAR_NEXT; break;

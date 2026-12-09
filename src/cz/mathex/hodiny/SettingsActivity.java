@@ -498,18 +498,9 @@ public class SettingsActivity extends BaseActivity {
         content.addView(sl);
         final String curSound = sp.getString("alarm_sound", "");
         soundRow("System default", "", curSound);
-        try {
-            android.media.RingtoneManager rm = new android.media.RingtoneManager(this);
-            rm.setType(android.media.RingtoneManager.TYPE_ALARM);
-            android.database.Cursor c = rm.getCursor();
-            int n = 0;
-            while (c.moveToNext() && n < 40) {
-                soundRow(c.getString(android.media.RingtoneManager.TITLE_COLUMN_INDEX),
-                        rm.getRingtoneUri(c.getPosition()).toString(), curSound);
-                n++;
-            }
-        } catch (Exception ignored) {
-        }
+        for (AlarmSounds.Sound snd : AlarmSounds.list(this)) soundRow(snd.name, snd.id, curSound);
+        note("Each alarm can also have its own sound (Alarms → edit → Options). "
+                + "Add your own sounds from the web panel.");
 
         heading("After stopping the alarm");
         toggle("Play radio", "alarm_radio", false, new Runnable() {
@@ -687,7 +678,7 @@ public class SettingsActivity extends BaseActivity {
                 h.removeCallbacks(stopPreview);
                 stopPreview.run();
                 try {
-                    android.net.Uri u = uri.length() > 0 ? android.net.Uri.parse(uri)
+                    android.net.Uri u = uri.length() > 0 ? AlarmSounds.uri(SettingsActivity.this, uri)
                             : android.media.RingtoneManager.getActualDefaultRingtoneUri(SettingsActivity.this,
                             android.media.RingtoneManager.TYPE_ALARM);
                     if (u != null) {

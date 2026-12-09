@@ -58,6 +58,15 @@
   .alarm .t { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .alarm .d { color: var(--dim); font-size: 14px; flex: 1; }
   .alarm.off .t, .alarm.off .d { opacity: .45; }
+  .alarm .lbl { color: var(--ink); font-weight: 600; }
+  .ringing { background: var(--amber); color: var(--on-amber); border-radius: 14px; padding: 12px 14px;
+    margin-bottom: 14px; display: flex; align-items: center; gap: 10px; font-weight: 600; }
+  .ringing span { flex: 1; }
+  .form { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--tile2); }
+  .form h3 { margin: 0 0 8px; font-size: 15px; color: var(--dim); font-weight: 600; }
+  .timer .t { color: var(--amber); }
+  .timer.paused .t { color: var(--dim); }
+  .icon { padding: 8px 12px; }
   .pill { min-width: 58px; padding: 8px 10px; border-radius: 999px; font-size: 14px; }
   .pill.on { background: var(--amber); color: var(--on-amber); }
   .days { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
@@ -114,15 +123,68 @@
   </div>
 </section>
 
+<div id="ringing"></div>
+
 <section>
   <h2>Alarms</h2>
   <div id="alarms" class="muted">Loading…</div>
-  <div class="row" style="margin-top:14px">
-    <input type="time" id="atime" value="07:00">
-    <button class="primary" onclick="addAlarm()">Add</button>
+  <div class="form">
+    <h3 id="formTitle">New alarm</h3>
+    <div class="row">
+      <input type="time" id="atime" value="07:00" style="flex:none;width:130px">
+      <input type="text" id="alabel" placeholder="Title (optional)" maxlength="30">
+    </div>
+    <div class="days" id="days"></div>
+    <div class="muted" style="margin:6px 0 4px">No days selected = rings once.</div>
+    <label class="field" for="asound">Sound</label>
+    <div class="row">
+      <select id="asound"></select>
+      <button class="icon" onclick="previewSound(document.getElementById('asound').value)" title="Listen">▶</button>
+      <button class="icon" onclick="post('sound/stop')" title="Stop">■</button>
+    </div>
+    <div class="row">
+      <div style="flex:1"><label class="field" for="avol">Volume</label>
+        <select id="avol"><option value="-1">Default</option><option value="40">Quiet</option><option value="60">Medium</option><option value="80">Loud</option><option value="100">Max</option></select></div>
+      <div style="flex:1"><label class="field" for="asnooze">Snooze</label>
+        <select id="asnooze"><option value="0">9 min</option><option value="5">5 min</option><option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option></select></div>
+      <div style="flex:1"><label class="field" for="afade">Gentle start</label>
+        <select id="afade"><option value="-1">Default</option><option value="0">Off</option><option value="30">30 s</option><option value="60">1 min</option><option value="120">2 min</option></select></div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="primary" onclick="saveAlarm()" id="saveBtn">Add alarm</button>
+      <button onclick="resetForm()" id="cancelEdit" style="display:none">Cancel</button>
+    </div>
   </div>
-  <div class="days" id="days"></div>
-  <div class="muted" style="margin-top:6px">No days selected = rings once.</div>
+</section>
+
+<section>
+  <h2>Timers</h2>
+  <div id="timers" class="muted">No timers running.</div>
+  <div class="form">
+    <div class="row">
+      <input type="text" id="tlabel" placeholder="Name (optional, e.g. Pasta)" maxlength="30">
+    </div>
+    <div class="row">
+      <input type="number" id="tmin" min="0" max="1440" value="10" style="width:90px;flex:none"> <span class="muted" style="align-self:center">min</span>
+      <input type="number" id="tsec" min="0" max="59" value="0" style="width:80px;flex:none"> <span class="muted" style="align-self:center">s</span>
+      <button class="primary" onclick="startTimer()">Start</button>
+    </div>
+    <div class="grid" style="margin-top:8px">
+      <button onclick="startTimer(60)">1 min</button><button onclick="startTimer(180)">3 min</button>
+      <button onclick="startTimer(300)">5 min</button><button onclick="startTimer(600)">10 min</button>
+      <button onclick="startTimer(900)">15 min</button><button onclick="startTimer(1800)">30 min</button>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Alarm sounds</h2>
+  <div class="muted" style="margin-bottom:10px">Upload your own (mp3, m4a, ogg, wav, flac, up to 12 MB). Pick them per alarm above or as the default on the clock: ⚙ Settings → Alarm. Default now: <b id="defSound">–</b></div>
+  <div id="ownSounds"></div>
+  <div class="row" style="margin-top:10px">
+    <input type="file" id="sfile" accept="audio/*" style="flex:1">
+    <button class="primary" onclick="uploadSound()">Upload</button>
+  </div>
 </section>
 
 <section>
@@ -286,11 +348,89 @@
     });
   }
 
-  async function addAlarm() {
-    const t = document.getElementById('atime').value;
-    if (!t) return;
-    if (await post('alarm/add', { time: t, days })) { toast('Alarm set for ' + t); days = 0; drawDays(); }
+  let editId = null, soundKey = '', timers = [], timersAt = 0, ALARMS = [];
+  const $ = id => document.getElementById(id);
+
+  function resetForm() {
+    editId = null; days = 0; drawDays();
+    $('atime').value = '07:00'; $('alabel').value = ''; $('asound').value = '';
+    $('avol').value = '-1'; $('asnooze').value = '0'; $('afade').value = '-1';
+    $('formTitle').textContent = 'New alarm'; $('saveBtn').textContent = 'Add alarm';
+    $('cancelEdit').style.display = 'none';
   }
+
+  function editAlarm(id) {
+    const a = ALARMS.find(x => x.id === id);
+    if (!a) return;
+    editId = id; days = a.days; drawDays();
+    $('atime').value = a.time.padStart(5, '0'); $('alabel').value = a.label || '';
+    $('asound').value = a.sound || ''; $('avol').value = String(a.volume);
+    $('asnooze').value = String(a.snooze); $('afade').value = String(a.fade);
+    if ($('avol').value === '') $('avol').value = '-1';
+    if ($('asnooze').value === '') $('asnooze').value = '0';
+    if ($('afade').value === '') $('afade').value = '-1';
+    $('formTitle').textContent = 'Edit ' + a.time + (a.label ? ' · ' + a.label : '');
+    $('saveBtn').textContent = 'Save changes';
+    $('cancelEdit').style.display = '';
+    $('atime').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  async function saveAlarm() {
+    const t = $('atime').value;
+    if (!t) return;
+    const d = { time: t, days, label: $('alabel').value.trim(), sound: $('asound').value,
+      volume: $('avol').value, snooze: $('asnooze').value, fade: $('afade').value };
+    if (editId != null) d.id = editId;
+    if (await post(editId != null ? 'alarm/edit' : 'alarm/add', d)) {
+      toast((editId != null ? 'Saved ' : 'Alarm set for ') + t);
+      resetForm();
+    }
+  }
+
+  function previewSound(id) { post('sound/preview', { id }).then(r => r && toast('Playing on the clock')); }
+
+  async function uploadSound() {
+    const f = $('sfile').files[0];
+    if (!f) return toast('Choose a file first');
+    if (f.size > 12 * 1024 * 1024) return toast('Max 12 MB');
+    toast('Uploading…');
+    try {
+      const r = await api('sound/upload?name=' + encodeURIComponent(f.name), { method: 'POST', body: f });
+      const j = await r.json();
+      if (locked(j, r)) return;
+      if (!j.ok) return toast(j.error || 'Upload failed');
+      toast('Added ' + f.name); $('sfile').value = '';
+      load();
+    } catch (e) { toast('Upload failed'); }
+  }
+
+  function startTimer(sec) {
+    if (!sec) sec = (parseInt($('tmin').value) || 0) * 60 + (parseInt($('tsec').value) || 0);
+    if (sec <= 0) return toast('Set a time');
+    post('timer/add', { seconds: sec, label: $('tlabel').value.trim() }).then(r => { if (r) { toast('Timer started'); $('tlabel').value = ''; } });
+  }
+
+  function clock(ms) {
+    const s = Math.ceil(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60;
+    return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0');
+  }
+
+  function drawTimers() {
+    const el = $('timers');
+    if (!timers.length) { el.innerHTML = '<span class="muted">No timers running.</span>'; return; }
+    const gone = Date.now() - timersAt;
+    el.innerHTML = timers.map(t => {
+      const left = t.running ? Math.max(0, t.left - gone) : t.left;
+      return `<div class="alarm timer ${t.running ? '' : 'paused'}">
+        <div class="t">${clock(left)}</div>
+        <div class="d"><span class="lbl">${esc(t.label)}</span> · ${clock(t.total)}${t.running ? '' : ' · paused'}</div>
+        <button class="icon" onclick="post('timer/${t.running ? 'pause' : 'resume'}',{id:${t.id}})">${t.running ? '❚❚' : '▶'}</button>
+        <button class="icon" onclick="post('timer/plus',{id:${t.id},seconds:60})">+1</button>
+        <button class="danger icon" onclick="post('timer/cancel',{id:${t.id}})">✕</button>
+      </div>`;
+    }).join('');
+  }
+  setInterval(() => { if (timers.some(t => t.running)) drawTimers(); }, 1000);
 
   function volChanged() {
     clearTimeout(volTimer);
@@ -362,15 +502,40 @@
       document.getElementById('sleep').value = s.sleep > 0 ? String(opts.find(o => o >= s.sleep) || 90) : '0';
     }
 
+    ALARMS = s.alarms || [];
     const al = document.getElementById('alarms');
-    if (!s.alarms.length) al.innerHTML = '<span class="muted">No alarms yet.</span>';
-    else al.innerHTML = s.alarms.map(a =>
+    if (!ALARMS.length) al.innerHTML = '<span class="muted">No alarms yet.</span>';
+    else al.innerHTML = ALARMS.map(a =>
       `<div class="alarm ${a.on ? '' : 'off'}">
          <div class="t">${esc(a.time)}</div>
-         <div class="d">${esc(a.daysText)}${a.on ? when(a.next) : ''}</div>
+         <div class="d">${a.label ? '<span class="lbl">' + esc(a.label) + '</span> · ' : ''}${esc(a.daysText)}${a.sound ? ' · ♪ ' + esc(a.soundName) : ''}${a.on ? when(a.next) : ''}</div>
+         <button class="icon" onclick="editAlarm(${a.id})" title="Edit">✎</button>
          <button class="pill ${a.on ? 'on' : ''}" onclick="post('alarm/toggle',{id:${a.id}})">${a.on ? 'ON' : 'OFF'}</button>
-         <button class="danger" onclick="if(confirm('Delete ${esc(a.time)}?'))post('alarm/delete',{id:${a.id}})">✕</button>
+         <button class="danger icon" onclick="if(confirm('Delete ${esc(a.time)}?'))post('alarm/delete',{id:${a.id}})">✕</button>
        </div>`).join('');
+    if (s.snoozedUntil) al.insertAdjacentHTML('afterbegin', `<div class="muted" style="margin-bottom:8px">😴 Snoozed until ${new Date(s.snoozedUntil).toTimeString().slice(0, 5)}</div>`);
+
+    $('ringing').innerHTML = s.ringing ? `<div class="ringing"><span>⏰ Ringing: ${esc(s.ringing)}</span><button onclick="post('ring/stop')">Stop</button></div>` : '';
+
+    timers = s.timers || []; timersAt = Date.now(); drawTimers();
+
+    const sounds = s.sounds || [];
+    const key = sounds.map(x => x.id).join('|') + s.defaultSound;
+    if (key !== soundKey) {
+      soundKey = key;
+      const sel = $('asound'), cur = sel.value;
+      sel.innerHTML = `<option value="">Default (${esc(s.defaultSound || 'system')})</option>` +
+        sounds.map(x => `<option value="${esc(x.id)}">${x.own ? '♪ ' : ''}${esc(x.name)}</option>`).join('');
+      sel.value = cur;
+      if (sel.value !== cur) sel.value = '';
+      const own = sounds.filter(x => x.own);
+      $('ownSounds').innerHTML = own.length ? own.map(x =>
+        `<div class="alarm"><div class="d" style="color:var(--ink)">♪ ${esc(x.name)}</div>
+          <button class="icon" onclick="previewSound('${esc(x.id)}')">▶</button>
+          <button class="danger icon" onclick="if(confirm('Delete ${esc(x.name)}?'))post('sound/delete',{id:'${esc(x.id)}'})">✕</button></div>`).join('')
+        : '<span class="muted">No own sounds yet.</span>';
+    }
+    $('defSound').textContent = s.defaultSound || 'Default';
 
     document.getElementById('playing').textContent = s.playing ? '▶ ' + s.playing : '';
     const st = document.getElementById('stations');

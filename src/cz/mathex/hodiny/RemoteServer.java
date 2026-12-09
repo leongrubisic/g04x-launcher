@@ -170,7 +170,14 @@ final class RemoteServer {
                 if (l.startsWith("content-length:")) len = Integer.parseInt(l.substring(15).trim());
                 if (l.startsWith("x-pin:")) givenPin = lines[i].substring(6).trim();
             }
-            byte[] body = new byte[Math.min(len, 512 * 1024)];
+            boolean upload = target.startsWith("/api/sound/upload");
+            if (upload && len > 12 * 1024 * 1024) {
+                send(s.getOutputStream(), 200, "application/json; charset=utf-8",
+                        "{\"ok\":false,\"error\":\"file is too big (max 12 MB)\"}".getBytes("UTF-8"));
+                return;
+            }
+            if (upload && checkPin(c, givenPin) != null) len = 0; // don't take a big file without the password
+            byte[] body = new byte[Math.min(len, upload ? 12 * 1024 * 1024 : 512 * 1024)];
             int got = 0;
             while (got < body.length) {
                 int n = in.read(body, got, body.length - got);
@@ -184,8 +191,8 @@ final class RemoteServer {
                 path = target.substring(0, q);
                 parseForm(target.substring(q + 1), p);
             }
-            String raw = new String(body, 0, got, "UTF-8");
-            if (!path.equals("/api/restore")) parseForm(raw, p);
+            String raw = upload ? "" : new String(body, 0, got, "UTF-8");
+            if (!path.equals("/api/restore") && !upload) parseForm(raw, p);
             if (givenPin == null && p.containsKey("pin")) givenPin = p.get("pin");
 
             OutputStream out = s.getOutputStream();
@@ -209,7 +216,10 @@ final class RemoteServer {
                 if (path.equals("/api/restore")) p.put("json", raw);
                 JSONObject res;
                 try {
-                    res = api(c, method, path.substring(5), p);
+                    if (upload) {
+                        if (!method.equals("POST")) throw new Exception("use POST");
+                        res = ok().put("id", AlarmSounds.save(c, p.get("name"), body, got));
+                    } else res = api(c, method, path.substring(5), p);
                 } catch (Exception e) {
                     res = new JSONObject().put("ok", false).put("error", String.valueOf(e.getMessage()));
                 }
@@ -304,21 +314,87 @@ final class RemoteServer {
                 });
                 return ok();
             }
-            case "alarm/add": {
-                String[] t = (p.containsKey("time") ? p.get("time") : "").split(":");
-                int h = Integer.parseInt(t[0].trim()), m = Integer.parseInt(t[1].trim());
-                if (h < 0 || h > 23 || m < 0 || m > 59) throw new Exception("bad time");
+            case "alarm/add":
+            case "alarm/edit": {
                 List<Alarms.Alarm> all = Alarms.load(c);
-                Alarms.Alarm a = new Alarms.Alarm();
-                a.id = Alarms.newId(c);
-                a.hour = h;
-                a.minute = m;
-                a.days = num(p, "days", 0) & 0x7F;
+                Alarms.Alarm a;
+                if (cmd.equals("alarm/edit")) {
+                    a = Alarms.find(all, num(p, "id", -999));
+                    if (a == null) throw new Exception("no such alarm");
+                } else {
+                    a = new Alarms.Alarm();
+                    a.id = Alarms.newId(c);
+                    all.add(a);
+                }
+                if (p.containsKey("time") || cmd.equals("alarm/add")) {
+                    String[] t = (p.containsKey("time") ? p.get("time") : "").split(":");
+                    int h = Integer.parseInt(t[0].trim()), m = Integer.parseInt(t[1].trim());
+                    if (h < 0 || h > 23 || m < 0 || m > 59) throw new Exception("bad time");
+                    a.hour = h;
+                    a.minute = m;
+                }
+                if (p.containsKey("days")) a.days = num(p, "days", 0) & 0x7F;
+                if (p.containsKey("label")) {
+                    String l = p.get("label").trim();
+                    a.label = l.length() > 30 ? l.substring(0, 30) : l;
+                }
+                if (p.containsKey("sound")) a.sound = p.get("sound");
+                if (p.containsKey("volume")) a.volume = Math.max(-1, Math.min(100, num(p, "volume", -1)));
+                if (p.containsKey("snooze")) a.snooze = Math.max(0, Math.min(60, num(p, "snooze", 0)));
+                if (p.containsKey("fade")) a.fade = Math.max(-1, Math.min(600, num(p, "fade", -1)));
                 a.on = true;
-                all.add(a);
                 Alarms.save(c, all);
                 refresh();
                 return ok().put("id", a.id);
+            }
+            case "timer/add": {
+                int sec = num(p, "seconds", 0);
+                if (sec <= 0 || sec > 24 * 3600) throw new Exception("bad time");
+                Timers.Timer t = Timers.add(c, sec, p.get("label"));
+                if (t == null) throw new Exception("up to " + Timers.MAX + " timers at once");
+                refresh();
+                return ok().put("id", t.id);
+            }
+            case "timer/pause":
+                Timers.pause(c, num(p, "id", -1));
+                return ok();
+            case "timer/resume":
+                Timers.resume(c, num(p, "id", -1));
+                return ok();
+            case "timer/plus":
+                Timers.addTime(c, num(p, "id", -1), Math.max(1, num(p, "seconds", 60)));
+                return ok();
+            case "timer/cancel":
+                Timers.cancel(c, num(p, "id", -1));
+                refresh();
+                return ok();
+            case "ring/stop":
+                if (RingService.ringing) RingService.send(c, RingService.DISMISS);
+                return ok();
+            case "sound/preview": {
+                final String id = p.containsKey("id") ? p.get("id") : "";
+                MAIN.post(new Runnable() {
+                    public void run() {
+                        AlarmSounds.preview(c, id);
+                    }
+                });
+                return ok();
+            }
+            case "sound/stop":
+                MAIN.post(new Runnable() {
+                    public void run() {
+                        AlarmSounds.stopPreview();
+                    }
+                });
+                return ok();
+            case "sound/delete": {
+                String id = p.containsKey("id") ? p.get("id") : "";
+                if (!AlarmSounds.delete(c, id)) throw new Exception("can't delete that sound");
+                List<Alarms.Alarm> all = Alarms.load(c);
+                for (Alarms.Alarm a : all) if (id.equals(a.sound)) a.sound = "";
+                Alarms.save(c, all);
+                if (id.equals(Prefs.get(c).getString("alarm_sound", ""))) Prefs.get(c).edit().remove("alarm_sound").apply();
+                return ok();
             }
             case "alarm/toggle":
             case "alarm/delete": {
@@ -444,9 +520,25 @@ final class RemoteServer {
         long now = System.currentTimeMillis();
         for (Alarms.Alarm a : Alarms.load(c)) {
             al.put(new JSONObject().put("id", a.id).put("time", a.timeText()).put("days", a.days)
-                    .put("daysText", a.daysText()).put("on", a.on).put("next", a.on ? Alarms.nextTrigger(a, now) : 0));
+                    .put("daysText", a.daysText()).put("on", a.on).put("next", a.on ? Alarms.nextTrigger(a, now) : 0)
+                    .put("label", a.label).put("sound", a.sound).put("soundName", AlarmSounds.name(c, a.sound))
+                    .put("volume", a.volume).put("snooze", a.snooze).put("fade", a.fade));
         }
         o.put("alarms", al);
+        o.put("snoozedUntil", Alarms.snoozeAt(c) > now ? Alarms.snoozeAt(c) : 0);
+        o.put("ringing", RingService.ringing ? RingService.title : null);
+        JSONArray tm = new JSONArray();
+        for (Timers.Timer t : Timers.load(c)) {
+            tm.put(new JSONObject().put("id", t.id).put("label", t.title()).put("total", t.total)
+                    .put("left", t.remaining(now)).put("running", t.running));
+        }
+        o.put("timers", tm);
+        JSONArray sn = new JSONArray();
+        for (AlarmSounds.Sound x : AlarmSounds.list(c)) {
+            sn.put(new JSONObject().put("id", x.id).put("name", x.name).put("own", x.uploaded));
+        }
+        o.put("sounds", sn);
+        o.put("defaultSound", AlarmSounds.name(c, Prefs.get(c).getString("alarm_sound", "")));
         JSONArray st = new JSONArray();
         JSONArray favs = favourites(c);
         for (int i = 0; i < favs.length(); i++) st.put(favs.getJSONObject(i).optString("name"));
