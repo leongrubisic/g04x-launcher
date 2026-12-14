@@ -18,12 +18,14 @@ final class Sounds {
     private static final int[] ids = new int[4];
     private static long lastTap;
 
+    static volatile boolean darkRoom; // set by the light sensor: lights off counts as night too
+
     private Sounds() {}
 
     static boolean enabled(Context c) {
         if (!Prefs.get(c).getBoolean("ui_sounds", true)) return false;
         int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-        boolean night = h >= 22 || h < 7;
+        boolean night = h >= 22 || h < 7 || darkRoom;
         return !night || Prefs.get(c).getBoolean("ui_sounds_night", false);
     }
 

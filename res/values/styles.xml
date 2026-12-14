@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- No Android click sounds: the app has its own soft taps, quiet at night -->
+    <style name="Hodiny" parent="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
+        <item name="android:soundEffectsEnabled">false</item>
+    </style>
+</resources>

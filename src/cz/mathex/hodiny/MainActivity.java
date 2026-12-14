@@ -51,7 +51,8 @@ public class MainActivity extends Activity {
     private static final long WEATHER_EVERY = 15 * 60 * 1000L;
     /** Idle time before standby (Settings → Look), 0 = never. */
     private long standbyIdle() {
-        return Prefs.get(this).getInt("standby_idle_sec", 15) * 1000L;
+        long idle = Prefs.get(this).getInt("standby_idle_sec", 15) * 1000L;
+        return wokeAtNight && idle > 0 ? Math.min(idle, 10000) : idle; // at night: back to standby after 10 s
     }
 
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -160,7 +161,7 @@ public class MainActivity extends Activity {
                 lastTouch = System.currentTimeMillis();
                 if (page != 2) pages.closeWeatherDay();
                 if (page != 1) pages.resetCalendarView();
-                Sounds.play(MainActivity.this, Sounds.TAP);
+                if (pager.touched()) Sounds.play(MainActivity.this, Sounds.TAP); // not when the clock turns the page itself
             }
         });
         pager.addView(main);
@@ -494,11 +495,16 @@ public class MainActivity extends Activity {
         sbWeather.setVisibility(View.GONE);
 
         // official weather warning under it (DHMZ via MeteoAlarm)
+        // a line at the very top; the face shrinks a little to make room, so it never covers the time or temperature
         sbWarn = Ui.text(this, "", .036f, Ui.AMBER);
         sbWarn.setTypeface(Ui.medium());
-        FrameLayout.LayoutParams wnl = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
-        wnl.topMargin = px(.135f);
-        wnl.leftMargin = px(.05f);
+        sbWarn.setSingleLine(true);
+        sbWarn.setEllipsize(TextUtils.TruncateAt.END);
+        sbWarn.setGravity(Gravity.CENTER);
+        FrameLayout.LayoutParams wnl = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        wnl.topMargin = px(.02f);
+        wnl.leftMargin = px(.06f);
+        wnl.rightMargin = px(.06f);
         standby.addView(sbWarn, wnl);
         sbWarn.setVisibility(View.GONE);
 
@@ -1040,7 +1046,9 @@ public class MainActivity extends Activity {
         if (sbWeather == null) return;
         java.util.List<Warnings.Warning> warn = Warnings.active(this);
         String wind = Sea.strongText(this);
-        if (warn.isEmpty() && wind != null) {
+        if (mc != null) { // the music player fills standby; the warning is on the home screen
+            sbWarn.setVisibility(View.GONE);
+        } else if (warn.isEmpty() && wind != null) {
             sbWarn.setText("💨 " + wind);
             sbWarn.setTextColor(isDark() ? Ui.FAINT : Ui.SOFT);
             sbWarn.setVisibility(View.VISIBLE);
@@ -1053,6 +1061,7 @@ public class MainActivity extends Activity {
             sbWarn.setVisibility(View.VISIBLE);
         }
         boolean show = sbWeatherText != null && mc == null && Prefs.get(this).getBoolean("standby_weather", true);
+        sbFace.setTopInset(sbWarn.getVisibility() == View.VISIBLE ? px(.085f) : 0);
         boolean inFace = show && sbFace.drawsWeather(); // Flip shows it big between the date and the time
         sbWeather.setVisibility(show && !inFace ? View.VISIBLE : View.GONE);
         int hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
@@ -1187,9 +1196,11 @@ public class MainActivity extends Activity {
             updateSunrise(now);
             if (standbyOn) {
                 long dimAfter = Prefs.get(MainActivity.this).getInt("night_dim_sec", 30) * 1000L;
-                boolean dark = isDark();
+                boolean dark = isDark() || (wokeAtNight && nightLow());
+                if (wokeAtNight && dimAfter > 0) dimAfter = Math.min(dimAfter, 4000); // back to sleep quickly after a night look
                 if (!nightDimmed && dimAfter > 0 && dark && now - standbySince > dimAfter) {
                     nightDimmed = true;
+                    wokeAtNight = false;
                     applyBrightness();
                 } else if (nightDimmed && !dark) { // lights came on
                     nightDimmed = false;
@@ -1329,6 +1340,14 @@ public class MainActivity extends Activity {
      * Brightness from lux (logarithmic), smooth: dark ~12 %, room in the evening ~45 %, day ~75 %, sun 100 %.
      * Standby has the same brightness as the home screen.
      */
+    private boolean wokeAtNight;
+
+    /** Night and a dark room. The screen lights the sensor a bit, so night hours get a higher lux limit. */
+    private boolean nightLow() {
+        if (isDark()) return true;
+        return isNightHours(Calendar.getInstance()) && (lightSensor == null || lux < 0 || lux < 25);
+    }
+
     private void applyBrightness() {
         WindowManager.LayoutParams lp = getWindow().getAttributes();
         if (nightDimmed && standbyOn) {
@@ -1338,6 +1357,8 @@ public class MainActivity extends Activity {
         } else {
             lp.screenBrightness = Math.max(0.12f, bright);
         }
+        if (!standbyOn) wokeAtNight = nightLow();
+        if (wokeAtNight && !standbyOn) lp.screenBrightness = 0.05f; // woken at night: readable, not a flashlight
         if (sunrise > 0f && standbyOn) {
             float sb = 0.01f + 0.99f * (float) Math.pow(sunrise, 1.6);
             lp.screenBrightness = Math.max(lp.screenBrightness < 0 ? 0.01f : lp.screenBrightness, sb);
@@ -1382,6 +1403,7 @@ public class MainActivity extends Activity {
                 luxNow = lux;
                 if (lux < 3) darkRoom = true;
                 else if (lux > 8) darkRoom = false; // hysteresis, so it doesn't flicker
+                Sounds.darkRoom = darkRoom;
                 if (standbyOn && wasDark != darkRoom) styleStandby();
                 else applyBrightness();
             } else if (e.sensor.getType() == Sensor.TYPE_PROXIMITY) {

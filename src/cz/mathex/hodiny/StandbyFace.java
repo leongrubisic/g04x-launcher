@@ -243,10 +243,30 @@ public class StandbyFace extends View {
     }
 
     // ------------------------------------------------------------------ drawing
+    private int topInset;
+
+    /** Keeps a strip at the top free (for the weather/wind warning line): the face shrinks a little. */
+    void setTopInset(int px) {
+        if (px == topInset) return;
+        topInset = px;
+        invalidate();
+    }
+
     @Override
     protected void onDraw(Canvas c) {
         if (getWidth() == 0 || getHeight() == 0) return;
         if (!isShown()) return;
+        boolean inset = topInset > 0 && frameMs == 50; // not in the small previews
+        if (inset) {
+            float s = (getHeight() - topInset) / (float) getHeight();
+            c.save();
+            c.scale(s, s, getWidth() / 2f, getHeight());
+        }
+        drawFace(c);
+        if (inset) c.restore();
+    }
+
+    private void drawFace(Canvas c) {
         Calendar now = Calendar.getInstance();
         switch (style) {
             case ANALOG: analog(c, now); break;

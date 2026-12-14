@@ -424,7 +424,7 @@ public class SettingsActivity extends BaseActivity {
 
         heading("Interface sounds");
         toggle("Soft tap sounds", "ui_sounds", true, null);
-        toggle("Sounds at night too (22–7)", "ui_sounds_night", false, null);
+        toggle("Sounds at night too (22–7 or lights off)", "ui_sounds_night", false, null);
 
         action("Show standby now", Ui.AMBER, new Runnable() {
             public void run() {

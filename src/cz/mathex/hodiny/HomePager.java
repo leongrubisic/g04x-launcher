@@ -80,6 +80,19 @@ class HomePager extends ViewGroup {
         if (changed && scroller.isFinished()) scrollTo(page * w, 0);
     }
 
+    private long touchedAt;
+
+    /** A finger was on the pager just now (so a page change came from a swipe, not from the clock). */
+    boolean touched() {
+        return android.os.SystemClock.uptimeMillis() - touchedAt < 1500;
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        touchedAt = android.os.SystemClock.uptimeMillis();
+        return super.dispatchTouchEvent(e);
+    }
+
     @Override
     public boolean onInterceptTouchEvent(MotionEvent e) {
         switch (e.getActionMasked()) {
